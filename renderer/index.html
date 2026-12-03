@@ -115,6 +115,18 @@
     </div>
   </div>
   <div id="toast" class="toast" hidden></div>
+  <!-- 清理进度 -->
+  <div id="prog" class="modal" hidden>
+    <div class="dialog prog">
+      <h2 id="progTitle">正在清理…</h2>
+      <div class="prog-body">
+        <div class="prog-top"><span id="progPct" class="prog-pct">0%</span><span id="progCount" class="prog-count"></span></div>
+        <div class="bar-track"><div id="progBar" class="bar-fill"></div></div>
+        <div class="prog-stats"><span id="progFreed"></span><span id="progFail"></span></div>
+        <div id="progCur" class="prog-cur"></div>
+      </div>
+    </div>
+  </div>
   <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyText">处理中…</div></div>
 
   <script src="app.js"></script>

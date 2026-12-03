@@ -87,15 +87,18 @@ async function deletePaths(paths, { permanent = false, trash } = {}, onProgress)
   let i = 0;
   for (const p of paths) {
     i++;
+    onProgress && onProgress({ phase: 'start', done: i - 1, total: paths.length, current: p });
+    let success = false;
     try {
       if (!isSafeToDelete(p)) throw new Error('受保护路径，已拒绝删除');
       if (permanent || !trash) await fsp.rm(p, { recursive: true, force: true });
       else await trash(p);
       ok.push(p);
+      success = true;
     } catch (e) {
       failed.push({ path: p, error: e.message });
     }
-    onProgress && onProgress({ done: i, total: paths.length, current: p });
+    onProgress && onProgress({ phase: 'done', ok: success, done: i, total: paths.length, current: p });
   }
   return { ok, failed };
 }

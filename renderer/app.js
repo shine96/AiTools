@@ -42,8 +42,14 @@ $$('.nav').forEach((b) => b.addEventListener('click', () => {
 }));
 
 let ENV = { platform: 'darwin' };
+// 任一弹窗/遮罩显示时，给 body 加 modal-open（用于取消标题栏拖动区域）
+const overlays = ['#modal', '#prog', '#busy'].map((s) => $(s));
+const syncOverlay = () => document.body.classList.toggle('modal-open', overlays.some((o) => !o.hidden));
+new MutationObserver(syncOverlay).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+
 api.env().then((e) => {
   ENV = e;
+  document.body.classList.toggle('overlay-titlebar', e.platform !== 'darwin');
   const isWin = e.platform === 'win32';
   $('#envInfo').textContent = `${isWin ? 'Windows' : e.platform === 'darwin' ? 'macOS' : 'Linux'} · v${e.version}`;
   const tn = isWin ? '回收站' : '废纸篓';
@@ -52,6 +58,7 @@ api.env().then((e) => {
 });
 
 api.onProgress((p) => {
+  if (p.scope === 'junk-del') { progressUpdate(p); return; }
   if ($('#busy').hidden) return;
   if (p.total) $('#busyText').textContent = `${p.done}/${p.total}  ${p.current ? shortPath(p.current) : ''}`;
   else if (p.current) $('#busyText').textContent = '扫描中… ' + shortPath(p.current);
@@ -180,9 +187,9 @@ async function cleanJunk() {
   });
   closeModal();
   if (!ok) return;
-  busy(true, '正在清理…');
+  progressStart(sel, permanent);
   const res = await api.deleteJunk(sel.map((i) => i.path), permanent);
-  busy(false);
+  await progressFinish(res);
   const okSet = new Set(res.ok);
   junkGroups = junkGroups.map((g) => {
     const items = g.items.filter((i) => !okSet.has(i.path));
@@ -194,6 +201,49 @@ async function cleanJunk() {
     await modal({ title: `已清理 ${fmt(freed)}，${res.failed.length} 项失败`, ok: '', cancel: '关闭',
       body: res.failed.map((f) => `<div class="item" style="grid-template-columns:1fr"><span class="p" title="${esc(f.path)}">‎${esc(shortPath(f.path))}</span><span style="color:var(--danger)">${esc(f.error)}</span></div>`).join('') });
   } else toast(`清理完成，释放 ${fmt(freed)}`);
+}
+
+// ---- 清理进度条 ----
+// 进度按字节计算（大文件占比更大），没有大小信息时按项数计算
+let prog = null;
+function progressStart(items, permanent) {
+  prog = { sizes: new Map(items.map((i) => [i.path, i.size])), total: items.length,
+    totalBytes: items.reduce((a, i) => a + i.size, 0), doneBytes: 0, freed: 0, done: 0, fail: 0 };
+  $('#progTitle').textContent = permanent ? '正在彻底删除…' : `正在移到${$('#trashName').textContent}…`;
+  $('#progBar').classList.remove('done');
+  progressRender('');
+  $('#prog').hidden = false;
+}
+function progressUpdate(p) {
+  if (!prog) return;
+  if (p.phase === 'done') {
+    const sz = prog.sizes.get(p.current) || 0;
+    prog.done = p.done; prog.doneBytes += sz;
+    if (p.ok) prog.freed += sz; else prog.fail++;
+  }
+  progressRender(p.phase === 'start' ? p.current : '');
+}
+function progressRender(current) {
+  const pct = prog.totalBytes > 0 ? prog.doneBytes / prog.totalBytes : (prog.total ? prog.done / prog.total : 1);
+  const v = Math.min(100, Math.floor(pct * 100));
+  $('#progPct').textContent = v + '%';
+  $('#progBar').style.width = Math.max(v, prog.done ? 2 : 0) + '%';
+  $('#progCount').textContent = `${prog.done} / ${prog.total} 项`;
+  $('#progFreed').textContent = `已释放 ${fmt(prog.freed)} / ${fmt(prog.totalBytes)}`;
+  $('#progFail').textContent = prog.fail ? `${prog.fail} 项失败` : '';
+  if (current) $('#progCur').textContent = '\u200E' + shortPath(current);
+}
+async function progressFinish(res) {
+  if (!prog) return;
+  prog.done = prog.total; prog.doneBytes = prog.totalBytes; prog.fail = res.failed.length;
+  prog.freed = res.ok.reduce((a, p) => a + (prog.sizes.get(p) || 0), 0);
+  progressRender('');
+  $('#progTitle').textContent = res.failed.length ? '清理完成（部分失败）' : '清理完成';
+  $('#progCur').textContent = '';
+  $('#progBar').classList.add('done');
+  await new Promise((r) => setTimeout(r, 900));
+  $('#prog').hidden = true;
+  prog = null;
 }
 
 $('#btnScanJunk').onclick = scanJunk;

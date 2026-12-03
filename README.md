@@ -64,6 +64,10 @@ Get the latest version from the [**Releases page**](https://github.com/shine96/a
 The builds are not signed with a paid developer certificate, so the system may warn you the first time you open the app:
 
 - **Windows:** if SmartScreen shows "Windows protected your PC", click **More info** and then **Run anyway**.
+- **Windows:** if you see "SmartScreen can't be reached right now" (sometimes with a stray `@@FileType@@` in the text), Windows couldn't contact Microsoft's servers to check the file. This usually happens behind a proxy or VPN. The installer is fine. Do any one of these:
+  - Click **Run** in that dialog.
+  - Right-click the installer, choose **Properties**, tick **Unblock** at the bottom of the **General** tab, click **OK**, then run it again. In PowerShell, `Unblock-File .\AI-Cleaner-<ver>-win-x64-setup.exe` does the same.
+  - Turn off the proxy or VPN and open the installer again.
 - **macOS:** if the app is reported as "damaged" or "from an unidentified developer", run this command and then open the app again:
 
   ```bash

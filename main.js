@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, nativeTheme } = require('electron');
 const path = require('path');
 const junk = require('./src/junk');
 const appsImpl = process.platform === 'win32' ? require('./src/apps-win') : require('./src/apps-mac');
@@ -14,7 +14,10 @@ function createWindow() {
     title: 'AI Cleaner',
     icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: '#0f1115',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // 隐藏系统标题栏：macOS 保留红绿灯按钮；Windows/Linux 用与界面同色的标题栏覆盖层绘制最小化/最大化/关闭按钮，
+    // 避免默认的白色标题栏与深色界面形成反差
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform === 'darwin' ? {} : { titleBarOverlay: { color: '#0f1115', symbolColor: '#c9cfdb', height: 36 } }),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.setMenuBarVisibility(false);
@@ -93,6 +96,7 @@ ipcMain.handle('apps:uninstall', async (_e, { id, leftovers = [], silent = true 
 ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
 
 app.whenReady().then(() => {
+  nativeTheme.themeSource = 'dark'; // 系统对话框、右键菜单、滚动条等原生控件也使用深色
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
   createWindow();
 });

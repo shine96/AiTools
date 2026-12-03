@@ -104,12 +104,23 @@ Tip: quit the AI tools whose files you are cleaning first, so no files are in us
 
 System apps are listed so you can see everything installed, but they can't be uninstalled.
 
+### Updates
+
+AI Cleaner checks GitHub for a new version each time it starts. When one is found, it shows the version number and the changelog.
+
+- Click **立即更新** (Update Now). AI Cleaner downloads the right package for your system and chip, showing the progress. You can cancel the download at any time. The file's SHA-256 checksum is verified. The app then installs the update and reopens by itself.
+  - On macOS this works when the app is in your **Applications** folder. If it isn't, the button changes to **前往下载** (Go to Download) and opens the download in your browser.
+- Click **稍后** (Later) to dismiss the window. A small **新版本** (New version) badge then stays at the top right of the window; click it to open the update window again.
+- To check by hand, click **检查更新** (Check for Updates) at the bottom left.
+
+You can find every version's changes in [CHANGELOG.md](CHANGELOG.md).
+
 ## Safety
 
 - Everything goes to the Trash or Recycle Bin unless you tick **彻底删除** (Delete permanently).
 - The app only deletes paths from its own latest scan. It refuses your home folder, system folders and other top-level paths.
 - Files you can't rebuild, such as session history, are marked **谨慎** (Caution) and are never ticked for you.
-- The app collects no data and makes no network requests.
+- The app collects no data. Its only network request is to GitHub, to check for a new version. Nothing about you or your files is sent.
 
 ## Feedback
 

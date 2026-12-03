@@ -12,5 +12,10 @@ contextBridge.exposeInMainWorld('api', {
   leftovers: (id) => ipcRenderer.invoke('apps:leftovers', id),
   uninstall: (id, leftovers, silent) => ipcRenderer.invoke('apps:uninstall', { id, leftovers, silent }),
   reveal: (p) => ipcRenderer.invoke('reveal', p),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  openUpdateUrl: (url) => ipcRenderer.invoke('update:open', url),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  cancelUpdate: () => ipcRenderer.invoke('update:cancel'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
   onProgress: (cb) => ipcRenderer.on('progress', (_e, d) => cb(d)),
 });

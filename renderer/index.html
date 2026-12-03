@@ -18,6 +18,7 @@
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></symbol>
     </defs>
   </svg>
   <aside class="side">
@@ -27,7 +28,7 @@
       <button class="nav active" data-tab="junk"><svg class="i"><use href="#i-clean"/></svg> AI 垃圾清理</button>
       <button class="nav" data-tab="apps"><svg class="i"><use href="#i-apps"/></svg> 软件管理</button>
     </nav>
-    <div class="side-foot" id="envInfo"></div>
+    <div class="side-foot"><span id="envInfo"></span><button id="btnUpdate" class="link upd-link">检查更新</button></div>
   </aside>
 
   <main>
@@ -99,6 +100,9 @@
       </footer>
     </section>
   </main>
+
+  <!-- 有新版本时显示在标题栏右上角的胶囊提示 -->
+  <button id="updPill" class="upd-pill" hidden title="查看更新"><span class="dot"></span><span id="updPillText">有新版本</span></button>
 
   <!-- 弹窗 -->
   <div id="modal" class="modal" hidden>

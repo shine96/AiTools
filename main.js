@@ -95,6 +95,14 @@ ipcMain.handle('apps:uninstall', async (_e, { id, leftovers = [], silent = true 
 });
 ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
 
+// ---- 应用内更新（见 src/updater.js） ----
+const updater = require('./src/updater');
+ipcMain.handle('update:check', () => updater.check());
+ipcMain.handle('update:download', () => updater.download((p) => send('progress', { scope: 'update', ...p })));
+ipcMain.handle('update:cancel', () => updater.cancel());
+ipcMain.handle('update:install', () => updater.install());
+ipcMain.handle('update:open', (_e, url) => updater.openUrl(url));
+
 app.whenReady().then(() => {
   nativeTheme.themeSource = 'dark'; // 系统对话框、右键菜单、滚动条等原生控件也使用深色
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));

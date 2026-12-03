@@ -59,6 +59,7 @@ api.env().then((e) => {
 
 api.onProgress((p) => {
   if (p.scope === 'junk-del') { progressUpdate(p); return; }
+  if (p.scope === 'update') return;
   if ($('#busy').hidden) return;
   if (p.total) $('#busyText').textContent = `${p.done}/${p.total}  ${p.current ? shortPath(p.current) : ''}`;
   else if (p.current) $('#busyText').textContent = '扫描中… ' + shortPath(p.current);
@@ -407,3 +408,122 @@ async function uninstallFlow(list) {
   // Windows 上部分卸载程序会异步运行，稍后自动重新扫描
   if (isWin) setTimeout(() => { if ($('#modal').hidden) scanApps(); }, 8000);
 }
+
+// ================= 检查更新 =================
+let updateInfo = null;
+
+// 极简 Markdown 渲染（先转义，再处理标题、列表、粗体、代码、链接）
+function mdToHtml(md) {
+  const inline = (t) => esc(t)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, (_m, t, u) => `<a data-href="${u}">${t}</a>`);
+  let html = '', inList = false;
+  for (const raw of md.replace(/\r/g, '').split('\n')) {
+    const line = raw.trimEnd();
+    if (/^\s*\|/.test(line) || /^\s*<!--/.test(line)) continue; // 跳过表格和注释
+    const li = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)$/);
+    if (li) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${inline(li[1])}</li>`; continue; }
+    if (inList) { html += '</ul>'; inList = false; }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) html += h[1].length <= 2 ? `<h3>${inline(h[2])}</h3>` : `<h4>${inline(h[2])}</h4>`;
+    else if (line.trim()) html += `<p>${inline(line)}</p>`;
+  }
+  if (inList) html += '</ul>';
+  return html || '<p style="color:var(--dim)">这个版本没有填写更新日志。</p>';
+}
+
+async function checkUpdate(manual) {
+  const btn = $('#btnUpdate');
+  btn.disabled = true; btn.textContent = '检查中…';
+  const info = await api.checkUpdate();
+  btn.disabled = false; btn.textContent = '检查更新';
+  if (info.error) { if (manual) toast('检查更新失败：' + info.error, 4000); return; }
+  if (!info.hasUpdate) { if (manual) toast(`已是最新版本 v${info.current}`); return; }
+  updateInfo = info;
+  $('#updPillText').textContent = `新版本 v${info.latest}`;
+  showUpdateDialog();
+}
+
+async function showUpdateDialog() {
+  const info = updateInfo;
+  if (!info || !$('#modal').hidden || !$('#prog').hidden) return; // 其它弹窗打开时不打断
+  $('#updPill').hidden = true;
+  const date = info.publishedAt ? new Date(info.publishedAt).toLocaleDateString('zh-CN') : '';
+  const tip = info.canAutoInstall
+    ? `点击「立即更新」将自动下载 <code>${esc(info.assetName)}</code>（${fmt(info.assetSize)}），下载完成后自动安装并重新打开。`
+    : `暂时无法自动安装：${esc(info.blocker || '未知原因')}。点击「前往下载」在浏览器中下载新版本。`;
+  $('#mTitle').textContent = `发现新版本 v${info.latest}`;
+  $('#mBody').innerHTML = `<div class="upd-head"><span>当前 <b>v${esc(info.current)}</b></span><span class="arrow">→</span><span>最新 <b>v${esc(info.latest)}</b></span>${date ? `<span>发布于 ${esc(date)}</span>` : ''}</div>
+    <div style="font-weight:600;margin-bottom:6px">更新日志</div>
+    <div class="notes">${mdToHtml(info.notes || '')}</div>
+    <p class="upd-tip">${tip}</p>
+    <div id="updDl" hidden>
+      <div class="prog-top"><span id="updPct" class="prog-pct">0%</span><span id="updSpeed" class="prog-count"></span></div>
+      <div class="bar-track"><div id="updBar" class="bar-fill"></div></div>
+      <div class="prog-stats"><span id="updBytes"></span><span id="updState"></span></div>
+    </div>`;
+  $('#mExtra').innerHTML = '';
+  const ok = $('#mOk'), cancel = $('#mCancel');
+  ok.hidden = false; ok.disabled = false; ok.className = 'btn primary';
+  ok.textContent = info.canAutoInstall ? '立即更新' : '前往下载';
+  cancel.disabled = false; cancel.textContent = '稍后';
+  $('#modal').hidden = false;
+
+  let downloading = false;
+  const finish = () => { $('#modal').hidden = true; $('#updPill').hidden = false; };
+  cancel.onclick = async () => {
+    if (downloading) { await api.cancelUpdate(); return; } // 下载循环会收到取消结果并收尾
+    finish();
+  };
+  ok.onclick = async () => {
+    if (!info.canAutoInstall) { await api.openUpdateUrl(info.manualUrl); toast('已在浏览器中打开下载', 3000); finish(); return; }
+    // 1. 下载
+    downloading = true;
+    $('.upd-tip', $('#mBody')).hidden = true;
+    $('#updDl').hidden = false; $('#updBar').classList.remove('done');
+    ok.disabled = true; ok.textContent = '正在下载…'; cancel.textContent = '取消下载';
+    const r = await api.downloadUpdate();
+    downloading = false;
+    if (r.canceled) { toast('已取消下载'); finish(); return; }
+    if (r.error) {
+      $('#updState').textContent = r.error; $('#updState').style.color = 'var(--danger)';
+      ok.disabled = false; ok.textContent = '前往下载'; cancel.textContent = '关闭';
+      ok.onclick = async () => { await api.openUpdateUrl(info.manualUrl); finish(); };
+      return;
+    }
+    // 2. 安装并重启
+    $('#updBar').classList.add('done');
+    $('#updPct').textContent = '100%'; $('#updSpeed').textContent = '';
+    $('#updState').style.color = ''; $('#updState').textContent = r.verified ? '下载完成，已通过 SHA-256 校验' : '下载完成';
+    ok.textContent = '正在安装…'; cancel.disabled = true;
+    await new Promise((res) => setTimeout(res, 600));
+    const ins = await api.installUpdate();
+    if (ins.error) {
+      $('#updState').textContent = '安装失败：' + ins.error; $('#updState').style.color = 'var(--danger)';
+      ok.disabled = false; ok.textContent = '前往下载'; cancel.disabled = false; cancel.textContent = '关闭';
+      ok.onclick = async () => { await api.openUpdateUrl(info.manualUrl); finish(); };
+      return;
+    }
+    $('#mTitle').textContent = '正在安装新版本…';
+    $('#updState').textContent = '应用即将退出，安装完成后会自动重新打开';
+  };
+}
+
+// 下载进度
+api.onProgress((p) => {
+  if (p.scope !== 'update' || $('#updDl') == null) return;
+  const pct = p.total ? Math.min(100, Math.floor((p.received / p.total) * 100)) : 0;
+  $('#updPct').textContent = pct + '%';
+  $('#updBar').style.width = pct + '%';
+  $('#updBytes').textContent = `${fmt(p.received)} / ${fmt(p.total)}`;
+  $('#updSpeed').textContent = p.speed ? fmt(p.speed) + '/s' : '';
+});
+
+$('#mBody').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-href]');
+  if (a) api.openUpdateUrl(a.dataset.href);
+});
+$('#btnUpdate').onclick = () => checkUpdate(true);
+$('#updPill').onclick = showUpdateDialog;
+setTimeout(() => checkUpdate(false), 2500); // 启动后自动检查一次（失败时不打扰）

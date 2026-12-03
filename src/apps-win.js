@@ -4,12 +4,21 @@ const fs = require('fs');
 const { execFile } = require('child_process');
 const { children, exists, sizeOf } = require('./fsutil');
 
+// 32 位版本运行在 64 位 Windows 上时，powershell.exe 会被重定向成 32 位版本，读到的注册表视图不对（64 位软件会丢失）。
+// 通过 Sysnative 调用 64 位 PowerShell。
+const POWERSHELL = (() => {
+  const win = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
+  const sysnative = path.join(win, 'Sysnative', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  try { if (process.arch === 'ia32' && fs.existsSync(sysnative)) return sysnative; } catch {}
+  return 'powershell.exe';
+})();
+
 // 用 -EncodedCommand 传脚本，避免引号/中文转义问题
 function ps(script, timeout = 120000) {
   const full = '[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference="SilentlyContinue";' + script;
   const encoded = Buffer.from(full, 'utf16le').toString('base64');
   return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+    execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
       { maxBuffer: 128 * 1024 * 1024, timeout, windowsHide: true, encoding: 'utf8' },
       (err, stdout, stderr) => resolve({ code: err ? (err.code ?? 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') }));
   });
@@ -167,6 +176,58 @@ function buildCommand(app, silent) {
   return c;
 }
 
+const REG_ROOT = {
+  HKLM: 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\',
+  HKLM32: 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\',
+  HKCU: 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\',
+};
+
+// 运行卸载程序并核实结果。不能只看退出码：
+//  - 很多卸载程序点了「取消」也返回 0；
+//  - NSIS（Au_.exe / Un_A.exe）和 Inno Setup（_iu*.tmp）会把自己复制到临时目录运行，原进程立刻退出。
+// 因此：等卸载程序及其临时副本全部结束，再检查注册表里的卸载记录是否已被删除。
+// 输出 JSON：status = removed | reboot | canceled | failed
+function uninstallScript(app, exe, args) {
+  const key = REG_ROOT[app.hive] + app.key;
+  const verb = app.hive === 'HKCU' ? '' : '-Verb RunAs'; // HKLM 软件需要管理员权限，会弹出 UAC
+  const argPart = args ? `-ArgumentList ${psq(args)}` : '';
+  return `
+$key = ${psq(key)}
+$loc = ${psq(app.location || '')}
+$hadLoc = $loc -and (Test-Path -LiteralPath $loc)
+function Done($status, $code) { @{ status = $status; code = $code } | ConvertTo-Json -Compress; exit 0 }
+try {
+  $p = Start-Process -FilePath ${psq(exe)} ${argPart} ${verb} -PassThru -ErrorAction Stop
+} catch {
+  $e = $_.Exception; $userCanceled = $false
+  while ($e) { if ($e.NativeErrorCode -eq 1223 -or $e.HResult -eq -2147023673) { $userCanceled = $true }; $e = $e.InnerException }
+  if ($userCanceled) { Done 'canceled' 1223 }   # UAC 里点了「否」
+  [Console]::Error.WriteLine($_.Exception.Message); Done 'failed' -1
+}
+$p.WaitForExit()
+$code = 0; try { $code = $p.ExitCode } catch {}
+$pattern = '^(Au_|Un_A|Un_B|Un)\\.exe$|^_iu.*\\.tmp$|^_unins.*\\.tmp$'
+$deadline = (Get-Date).AddMinutes(60)
+Start-Sleep -Seconds 2
+$idle = 0
+# 连续 3 秒没有卸载程序的临时副本在运行，才认为卸载流程已结束
+while ((Get-Date) -lt $deadline) {
+  if (-not (Test-Path -LiteralPath $key)) { break }
+  $busy = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $pattern })
+  if ($busy.Count -eq 0) { $idle++; if ($idle -ge 3) { break } } else { $idle = 0 }
+  Start-Sleep -Seconds 1
+}
+Start-Sleep -Milliseconds 500
+$removed = -not (Test-Path -LiteralPath $key)
+if (-not $removed -and $hadLoc -and -not (Test-Path -LiteralPath $loc)) { $removed = $true }
+if ($removed) { Done 'removed' $code }
+if ($code -eq 3010 -or $code -eq 1641) { Done 'reboot' $code }      # 需要重启才能完成
+if ($code -eq 0 -or $code -eq 1602 -or $code -eq 1223) { Done 'canceled' $code }  # 卸载记录还在 → 用户取消了
+Done 'failed' $code
+`;
+}
+
+// 返回 { ok, canceled, log, failed }；只有确认卸载成功后才清理残留
 async function uninstall(app, { leftovers = [], trash, silent = true }) {
   if (app.system) throw new Error('系统组件不可卸载');
   const log = [];
@@ -177,16 +238,19 @@ async function uninstall(app, { leftovers = [], trash, silent = true }) {
   } else {
     const { exe, args } = buildCommand(app, silent);
     if (!exe) throw new Error('缺少卸载命令');
-    // HKLM 安装的软件需要管理员权限：Start-Process -Verb RunAs 会弹出 UAC
-    const verb = app.hive === 'HKCU' ? '' : '-Verb RunAs';
-    const argPart = args ? `-ArgumentList ${psq(args)}` : '';
-    const script = `$p = Start-Process -FilePath ${psq(exe)} ${argPart} ${verb} -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode`;
     log.push(`运行：${exe} ${args}`);
-    const r = await ps(script, 30 * 60000);
-    if (r.code && r.code !== 3010 && r.code !== 1641) { // 3010/1641 = 需要重启，视为成功
-      throw new Error(`卸载程序退出码 ${r.code}${r.stderr ? '：' + r.stderr.trim().split('\n')[0] : ''}`);
+    const r = await ps(uninstallScript(app, exe, args), 65 * 60000);
+    let res = {};
+    try { res = JSON.parse(r.stdout.trim().split('\n').pop()); } catch {}
+    if (res.status === 'canceled') {
+      log.push(res.code === 1223 ? '已在权限确认窗口中取消' : '卸载已取消，软件仍然保留');
+      return { ok: false, canceled: true, log, failed: [] };
     }
-    log.push('卸载程序已完成' + (r.code ? '（需要重启）' : ''));
+    if (res.status === 'failed' || !res.status) {
+      const msg = r.stderr.trim().split('\n')[0];
+      throw new Error(`卸载未完成${res.code != null && res.code !== -1 ? `（退出码 ${res.code}）` : ''}${msg ? '：' + msg : ''}`);
+    }
+    log.push(res.status === 'reboot' ? '卸载程序已完成，需要重启电脑才能彻底移除' : '卸载完成，已确认软件已移除');
   }
   const failed = [];
   for (const p of leftovers) {
@@ -196,4 +260,4 @@ async function uninstall(app, { leftovers = [], trash, silent = true }) {
   return { ok: true, log, failed };
 }
 
-module.exports = { scanApps, appSizes, findLeftovers, uninstall, _test: { splitCommand, buildCommand } };
+module.exports = { scanApps, appSizes, findLeftovers, uninstall, _test: { splitCommand, buildCommand, uninstallScript } };

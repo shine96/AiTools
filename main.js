@@ -87,8 +87,7 @@ ipcMain.handle('apps:uninstall', async (_e, { id, leftovers = [], silent = true 
   if (!a.uninstallable) return { ok: false, error: '系统应用不可卸载' };
   const allowed = leftovers.filter((p) => leftoverCache.get(id)?.has(p) && junk.isSafeToDelete(p));
   try {
-    const r = await appsImpl.uninstall(a, { leftovers: allowed, trash, silent });
-    return { ...r, ok: true };
+    return await appsImpl.uninstall(a, { leftovers: allowed, trash, silent }); // { ok, canceled, log, failed }
   } catch (e) {
     return { ok: false, error: e.message };
   }

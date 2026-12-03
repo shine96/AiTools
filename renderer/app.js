@@ -387,7 +387,7 @@ async function uninstallFlow(list) {
   if (!ok) return;
   const silent = isWin ? $('#silent').checked : true;
   $('#mOk').disabled = true; $('#mCancel').disabled = true;
-  let okCount = 0;
+  let okCount = 0, cancelCount = 0, failCount = 0;
   for (const a of list) {
     const box = $(`.u-app[data-id="${CSS.escape(a.id)}"]`);
     const st = $('.st', box); st.className = 'st run'; st.textContent = '卸载中…';
@@ -399,12 +399,13 @@ async function uninstallFlow(list) {
       okCount++; st.className = 'st ok'; st.innerHTML = icon('check') + ' 已卸载';
       selectedApps.delete(a.id);
       apps = apps.filter((x) => x.id !== a.id);
-    } else { st.className = 'st err'; st.innerHTML = icon('x') + ' 失败'; }
+    } else if (r.canceled) {
+      cancelCount++; st.className = 'st warn'; st.innerHTML = icon('x') + ' 已取消';    } else { failCount++; st.className = 'st err'; st.innerHTML = icon('x') + ' 失败'; }
     $('.log', box).textContent = [...(r.log || []), r.error ? '错误：' + r.error : '', ...(r.failed || []).map((f) => `残留清理失败：${f.path}（${f.error}）`)].filter(Boolean).join('\n');
   }
   $('#mCancel').disabled = false; $('#mCancel').textContent = '完成'; $('#mOk').hidden = true;
   renderApps();
-  toast(`卸载完成：成功 ${okCount} / ${list.length}`);
+  toast([`卸载完成：成功 ${okCount} 个`, cancelCount && `取消 ${cancelCount} 个`, failCount && `失败 ${failCount} 个`].filter(Boolean).join('，'), 4000);
   // Windows 上部分卸载程序会异步运行，稍后自动重新扫描
   if (isWin) setTimeout(() => { if ($('#modal').hidden) scanApps(); }, 8000);
 }

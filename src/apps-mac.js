@@ -181,6 +181,10 @@ async function uninstall(app, { leftovers = [], trash }) {
       // 权限不足（如 root 拥有的应用）→ 通过 Finder 删除，系统会弹出密码框
       const posix = app.location.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
       const r = await run('/usr/bin/osascript', ['-e', `tell application "Finder" to delete (POSIX file "${posix}" as alias)`], { timeout: 120000 });
+      if (r.code && /-128|User canceled|用户已取消/i.test(r.stderr)) {
+        log.push('已在密码确认窗口中取消');
+        return { ok: false, canceled: true, log, failed: [] };
+      }
       if (r.code) throw new Error('删除失败：' + (r.stderr.trim() || e.message));
       removed = true; log.push('已通过 Finder 移到废纸篓：' + app.location);
     }

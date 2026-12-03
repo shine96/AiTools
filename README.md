@@ -22,7 +22,7 @@ npm run dist:win     # build the Windows installer and portable .exe (best built
 | Build | Files |
 |---|---|
 | Windows x64 (Intel / AMD) | `AI-Cleaner-<ver>-win-x64-setup.exe`, `-portable.exe` |
-| Windows x86 (32-bit) | `AI-Cleaner-<ver>-win-ia32-setup.exe`, `-portable.exe` |
+| Windows x86 (32-bit, built with Electron 43, the last version with 32-bit Windows support) | `AI-Cleaner-<ver>-win-ia32-setup.exe`, `-portable.exe` |
 | Windows ARM64 | `AI-Cleaner-<ver>-win-arm64-setup.exe`, `-portable.exe` |
 | macOS Intel | `AI-Cleaner-<ver>-mac-x64.dmg`, `.zip` |
 | macOS Apple Silicon (M chips) | `AI-Cleaner-<ver>-mac-arm64.dmg`, `.zip` |

@@ -1,0 +1,167 @@
+<div align="center">
+
+<img src="build/icon.png" width="112" alt="AI Cleaner 图标" />
+
+# AI Cleaner
+
+**清理 AI 编程工具留下的垃圾文件，一键卸载软件。**
+
+macOS · Windows
+
+[English](README.md) · **简体中文** · [日本語](README.ja.md)
+
+[![Release](https://img.shields.io/github/v/release/shine96/ai-cleaner?label=下载)](https://github.com/shine96/ai-cleaner/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+</div>
+
+---
+
+## 为什么需要它
+
+Claude Code、Codex、Cursor、Windsurf、Trae、Cline 这类 AI Agent 和 AI IDE 会往磁盘里写很多东西：会话记录、Shell 快照、日志、Chromium 缓存、虚拟机镜像、MCP 下载的浏览器、npx/uv 包缓存等等。这些文件都不会自动清理，用上几个月就可能堆到几十 GB。
+
+AI Cleaner 会找出这些文件，说明每一项是什么，由你决定删哪些。它还带一个软件管理器：列出本机所有已安装的软件，可以一键卸载选中的软件，连残留文件一起清掉。
+
+## 功能
+
+### AI 垃圾清理
+
+- **知道 AI 工具把数据放在哪。** 内置了这些工具的规则：Claude Code、Claude Desktop、Codex CLI、Gemini CLI、Qwen Code、Cursor、Windsurf、Trae、Kiro、Qoder、VS Code、Cline、Roo Code、Kilo Code，以及 MCP Server 用到的各类缓存。
+- **按风险分两级。**
+  - **安全**：缓存和日志，删掉后工具会自己重建，默认勾选。
+  - **谨慎**：会话记录、虚拟机镜像、大体积下载物，永远不会默认勾选。
+- **保留最近 N 天。** 最近的会话和日志会跳过，不会误删工具正在用的文件。
+- **扫描项目目录。** 选一个文件夹，它会找出 `.aider*`、Claude Code worktrees、`.specstory`、`__pycache__`、`.DS_Store`、`*.orig/*.rej`、`node_modules` 等文件。
+- **默认可恢复。** 删除的文件会进废纸篓或回收站。彻底删除是单独的选项，要手动打开。
+
+### 软件管理
+
+- **列出所有已安装软件，包括系统应用。**
+  - macOS：覆盖 `/Applications`、`~/Applications`、`/System/Applications` 和 CoreServices。
+  - Windows：覆盖注册表里的桌面程序，以及应用商店 / UWP 应用。
+- **显示每个软件的来源**：系统、App Store、Homebrew、应用商店、运行库等，同时显示真实图标和占用空间。
+- **批量卸载。** 选中多个软件，一键全部卸载。
+  - macOS：Homebrew 安装的软件用 `brew uninstall --cask` 卸载，其他软件移到废纸篓。需要管理员权限时，Finder 会弹窗要你输入密码。
+  - Windows：MSI、Inno Setup、NSIS 安装的程序会静默卸载，商店应用用 `Remove-AppxPackage` 卸载。需要权限时会弹出 UAC 确认。
+- **清理残留。** 找出软件卸载后留下的配置、缓存、支持目录，列出来让你勾选要删的。
+- **保护系统应用。** macOS 受 SIP 保护的应用和 Windows 系统组件会显示在列表里，但不能卸载。
+
+## 下载
+
+到 [**Releases 页面**](https://github.com/shine96/ai-cleaner/releases/latest) 下载最新版本。
+
+| 系统 | 安装版 | 免安装 / 压缩包 |
+|---|---|---|
+| Windows 64 位（Intel / AMD） | `AI-Cleaner-<版本>-win-x64-setup.exe` | `AI-Cleaner-<版本>-win-x64-portable.exe` |
+| Windows 32 位（x86） | `AI-Cleaner-<版本>-win-ia32-setup.exe` | `AI-Cleaner-<版本>-win-ia32-portable.exe` |
+| Windows ARM64 | `AI-Cleaner-<版本>-win-arm64-setup.exe` | `AI-Cleaner-<版本>-win-arm64-portable.exe` |
+| macOS Apple 芯片（M1–M4） | `AI-Cleaner-<版本>-mac-arm64.dmg` | `AI-Cleaner-<版本>-mac-arm64.zip` |
+| macOS Intel 芯片 | `AI-Cleaner-<版本>-mac-x64.dmg` | `AI-Cleaner-<版本>-mac-x64.zip` |
+
+### 首次打开
+
+安装包没有用付费的开发者证书签名，第一次打开时系统可能会拦一下：
+
+- **Windows**：如果 SmartScreen 提示「Windows 已保护你的电脑」，点「更多信息」，再点「仍要运行」。
+- **macOS**：如果提示应用「已损坏」或「来自身份不明的开发者」，在终端运行下面这条命令，然后重新打开：
+
+  ```bash
+  xattr -cr "/Applications/AI Cleaner.app"
+  ```
+
+  也可以在「系统设置 → 隐私与安全性」里点「仍要打开」。
+
+## 使用方法
+
+### 清理 AI 垃圾
+
+1. 打开 AI Cleaner，在左侧选择「AI 垃圾清理」。
+2. 按需设置「保留最近 N 天」：这么多天内改动过的会话和日志会跳过，默认 7 天。
+3. 点「开始扫描」。结果按工具分组，每一项都显示占用空间。
+4. 点某一行展开，可以看到具体文件。可以按整个工具、单项或单个文件勾选。
+   - 「安全」项（缓存和日志）会自动勾选。
+   - 「谨慎」项（会话记录、虚拟机镜像、大体积下载物）不会自动勾选，确定不再需要时再手动勾选。
+5. 想顺便清理代码目录，点「扫描项目目录…」并选择文件夹。
+6. 点「清理选中」并确认。文件会移到废纸篓或回收站，想恢复可以从那里放回原处。
+
+提示：清理前先退出相关的 AI 工具，免得文件正被占用。
+
+### 卸载软件
+
+1. 在左侧选择「软件管理」，第一次进入会自动扫描。之后想刷新列表，点「扫描软件」。
+2. 可以按「全部」「用户安装」「系统应用」筛选，也可以按名称搜索、按大小排序。
+3. 单个卸载点该行的「卸载」；批量卸载就勾选多个，再点「一键卸载选中」。
+4. 确认窗口会列出每个软件的残留文件，取消勾选想保留的，然后确认。
+   - Windows 上建议保持「静默卸载」勾选，可以跳过各个卸载程序的向导。
+5. 每个软件卸载完会显示结果。macOS 上软件会移到废纸篓；Windows 上会运行软件自带的卸载程序。
+
+系统应用会显示在列表里，方便你看到所有已安装的软件，但不能卸载。
+
+## 安全说明
+
+- 除非勾选「彻底删除」，所有文件都会进废纸篓或回收站。
+- 只会删除自己最近一次扫描出来的路径。用户主目录、系统目录等顶层路径会直接拒绝删除。
+- 会话记录这类删了没法重建的文件，都标为「谨慎」，不会自动勾选。
+- 不收集任何数据，也不发任何网络请求。
+
+## 问题反馈
+
+遇到问题，或者希望支持更多 AI 工具？请[提交 Issue](https://github.com/shine96/ai-cleaner/issues/new)。提交前先搜一下[已有的 Issue](https://github.com/shine96/ai-cleaner/issues)，避免重复。
+
+标题请以下面的标签开头：
+
+| 标签 | 用途 |
+|---|---|
+| `[Bug]` | 功能出错或结果不对 |
+| `[Feature]` | 新想法或改进建议 |
+| `[New Tool]` | 希望支持某个 AI 工具（AI Cleaner 还找不到它的文件） |
+
+### Bug 反馈
+
+```markdown
+标题：[Bug] 一句话描述问题
+
+**系统：** macOS 15.2（Apple 芯片）/ Windows 11 x64 / ...
+**AI Cleaner 版本：** v1.0.1
+**所在页面：** AI 垃圾清理 / 软件管理
+
+**发生了什么：**
+
+**复现步骤：**
+1.
+2.
+3.
+
+**期望的结果：**
+
+**截图或报错信息：**
+```
+
+### 功能建议
+
+```markdown
+标题：[Feature] 一句话描述想法
+
+**想做什么：**
+
+**希望怎么实现：**
+```
+
+### 支持新的 AI 工具
+
+```markdown
+标题：[New Tool] 工具名称
+
+**工具：** 名称和链接
+**系统：** macOS / Windows
+**文件存放位置：** 例如 ~/.toolname/cache、%APPDATA%\ToolName\logs
+**这些文件是什么：** 缓存 / 日志 / 会话记录 / ...
+**能否安全删除：** 删掉后工具会不会自己重建？
+```
+
+附截图或路径前，请先去掉隐私信息，比如用户名、项目名、文件内容。
+
+## 开源协议
+
+[MIT](LICENSE) © 2026 shine96

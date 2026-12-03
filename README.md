@@ -1,83 +1,169 @@
+<div align="center">
+
+<img src="build/icon.png" width="112" alt="AI Cleaner icon" />
+
 # AI Cleaner
 
-AI Cleaner is a desktop app for macOS and Windows, built with Electron. It does two things:
+**Clean up the junk AI coding agents leave behind, and uninstall apps in one click.**
 
-- **AI junk cleanup.** It finds caches, logs, session files and temporary files left by AI agent tools.
-- **Software management.** It lists every installed app, system apps included, and can uninstall the ones you select in one click. It also removes the files those apps leave behind.
+macOS · Windows
 
-## Run and package
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
-```bash
-npm install
-npm start            # run in development
-npm run check        # read-only self-test (scans only, deletes nothing)
-npm run dist:mac     # build the macOS .dmg / .zip
-npm run dist:win     # build the Windows installer and portable .exe (best built on Windows or in CI)
-```
+[![Release](https://img.shields.io/github/v/release/shine96/ai-cleaner?label=download)](https://github.com/shine96/ai-cleaner/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Automated builds and releases (GitHub Actions)
+</div>
 
-`.github/workflows/release.yml` builds six versions in parallel:
+---
 
-| Build | Files |
+## Why
+
+AI agents and AI IDEs such as Claude Code, Codex, Cursor, Windsurf, Trae and Cline save a lot to your disk. That includes session transcripts, shell snapshots, logs, Chromium caches, VM images, browsers downloaded for MCP servers, and npx/uv package caches. None of it is cleaned up automatically. After a few months it can grow to tens of gigabytes.
+
+AI Cleaner finds these files, explains what each one is, and lets you choose what to remove. It also has a software manager that lists every installed app and uninstalls the ones you pick, including the files they leave behind.
+
+## Features
+
+### AI junk cleanup
+
+- **Knows where AI tools keep their data.** It has built-in rules for Claude Code, Claude Desktop, Codex CLI, Gemini CLI, Qwen Code, Cursor, Windsurf, Trae, Kiro, Qoder, VS Code, Cline, Roo Code, Kilo Code, and the caches MCP servers use.
+- **Groups files by risk.**
+  - **Safe** items are caches and logs, which the tools rebuild on their own. They are selected by default.
+  - **Caution** items are session history, VM images and large downloads. They are never selected by default.
+- **Keep last N days.** Recent sessions and logs are skipped, so you don't delete anything a tool is still using.
+- **Project scan.** Pick a folder and it finds `.aider*` files, Claude Code worktrees, `.specstory`, `__pycache__`, `.DS_Store`, `*.orig/*.rej`, `node_modules` and similar files.
+- **Recoverable by default.** Items are moved to the Trash or Recycle Bin. Permanent deletion is a separate option you have to turn on.
+
+### Software manager
+
+- **Lists every installed app, system apps included.**
+  - On macOS it covers `/Applications`, `~/Applications`, `/System/Applications` and CoreServices.
+  - On Windows it covers desktop programs from the registry and Store/UWP apps.
+- **Shows where each app came from:** System, App Store, Homebrew, Store, Runtime and so on. It also shows real icons and the size on disk.
+- **Batch uninstall.** Select several apps and remove them all with one click.
+  - macOS: Homebrew apps go through `brew uninstall --cask`. Other apps go to the Trash, and Finder asks for your password when admin rights are needed.
+  - Windows: MSI, Inno Setup and NSIS installers run silently. Store apps are removed with `Remove-AppxPackage`. UAC asks for confirmation when needed.
+- **Leftover cleanup.** It finds the preferences, caches and support folders an app leaves behind and lists them so you can choose what to remove.
+- **System apps are protected.** macOS apps protected by SIP and Windows system components are listed but can't be uninstalled.
+
+## Download
+
+Get the latest version from the [**Releases page**](https://github.com/shine96/ai-cleaner/releases/latest).
+
+| System | Installer | Portable / archive |
+|---|---|---|
+| Windows 64-bit (Intel / AMD) | `AI-Cleaner-<ver>-win-x64-setup.exe` | `AI-Cleaner-<ver>-win-x64-portable.exe` |
+| Windows 32-bit (x86) | `AI-Cleaner-<ver>-win-ia32-setup.exe` | `AI-Cleaner-<ver>-win-ia32-portable.exe` |
+| Windows ARM64 | `AI-Cleaner-<ver>-win-arm64-setup.exe` | `AI-Cleaner-<ver>-win-arm64-portable.exe` |
+| macOS Apple Silicon (M1–M4) | `AI-Cleaner-<ver>-mac-arm64.dmg` | `AI-Cleaner-<ver>-mac-arm64.zip` |
+| macOS Intel | `AI-Cleaner-<ver>-mac-x64.dmg` | `AI-Cleaner-<ver>-mac-x64.zip` |
+
+### First launch
+
+The builds are not signed with a paid developer certificate, so the system may warn you the first time you open the app:
+
+- **Windows:** if SmartScreen shows "Windows protected your PC", click **More info** and then **Run anyway**.
+- **macOS:** if the app is reported as "damaged" or "from an unidentified developer", run this command and then open the app again:
+
+  ```bash
+  xattr -cr "/Applications/AI Cleaner.app"
+  ```
+
+  You can also allow it in **System Settings → Privacy & Security → Open Anyway**.
+
+## How to use
+
+The app's interface is currently in Chinese. Below, each label is shown as it appears on screen, followed by its English meaning in brackets.
+
+### Clean AI junk
+
+1. Open AI Cleaner and choose **AI 垃圾清理** (AI Junk Cleanup) in the sidebar.
+2. Set **保留最近 N 天** (keep last N days) if you like. Sessions and logs changed in that many days are skipped. The default is 7.
+3. Click **开始扫描** (Start Scan). The results are grouped by tool, with the size of each item.
+4. Click a row to expand it and see the exact files. Tick or untick whole tools, single items or single files.
+   - **安全** (Safe) items, caches and logs, are ticked for you.
+   - **谨慎** (Caution) items, such as session history, VM images and large downloads, are never ticked for you. Tick them only if you no longer need them.
+5. To clean a code folder too, click **扫描项目目录…** (Scan Project Folder) and pick the folder.
+6. Click **清理选中** (Clean Selected) and confirm. The files go to the Trash or Recycle Bin. To restore something, put it back from there.
+
+Tip: quit the AI tools whose files you are cleaning first, so no files are in use.
+
+### Uninstall apps
+
+1. Choose **软件管理** (Software) in the sidebar. The first scan starts on its own. Click **扫描软件** (Scan Apps) to refresh the list later.
+2. Filter by **全部** (All), **用户安装** (User Installed) or **系统应用** (System Apps), search by name, or sort by size.
+3. Click **卸载** (Uninstall) on one app, or tick several and click **一键卸载选中** (Uninstall Selected).
+4. The confirmation window lists the files each app leaves behind. Untick any you want to keep, then confirm.
+   - On Windows, keep **静默卸载** (Silent uninstall) on to skip each uninstaller's wizard.
+5. The status of each app is shown when it finishes. On macOS, apps go to the Trash. On Windows, the app's own uninstaller runs.
+
+System apps are listed so you can see everything installed, but they can't be uninstalled.
+
+## Safety
+
+- Everything goes to the Trash or Recycle Bin unless you tick **彻底删除** (Delete permanently).
+- The app only deletes paths from its own latest scan. It refuses your home folder, system folders and other top-level paths.
+- Files you can't rebuild, such as session history, are marked **谨慎** (Caution) and are never ticked for you.
+- The app collects no data and makes no network requests.
+
+## Feedback
+
+Found a bug or want support for another AI tool? [Open an issue](https://github.com/shine96/ai-cleaner/issues/new). Search [existing issues](https://github.com/shine96/ai-cleaner/issues) first to avoid duplicates.
+
+Start the title with one of these tags:
+
+| Tag | Use it for |
 |---|---|
-| Windows x64 (Intel / AMD) | `AI-Cleaner-<ver>-win-x64-setup.exe`, `-portable.exe` |
-| Windows x86 (32-bit, built with Electron 43, the last version with 32-bit Windows support) | `AI-Cleaner-<ver>-win-ia32-setup.exe`, `-portable.exe` |
-| Windows ARM64 | `AI-Cleaner-<ver>-win-arm64-setup.exe`, `-portable.exe` |
-| macOS Intel | `AI-Cleaner-<ver>-mac-x64.dmg`, `.zip` |
-| macOS Apple Silicon (M chips) | `AI-Cleaner-<ver>-mac-arm64.dmg`, `.zip` |
+| `[Bug]` | Something doesn't work or gives a wrong result |
+| `[Feature]` | An idea or improvement |
+| `[New Tool]` | An AI tool whose files AI Cleaner doesn't find yet |
 
-To publish a release, push a version tag. The version number comes from the tag, so you don't need to edit `package.json`:
+### Bug report
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
+```markdown
+Title: [Bug] Short description of the problem
+
+**System:** macOS 15.2 (Apple Silicon) / Windows 11 x64 / ...
+**AI Cleaner version:** v1.0.1
+**Page:** AI Junk Cleanup / Software
+
+**What happened:**
+
+**Steps to reproduce:**
+1.
+2.
+3.
+
+**What you expected:**
+
+**Screenshots or error messages:**
 ```
 
-The workflow then creates a Release on GitHub with all the installers attached. You can also run it by hand from the Actions page (Run workflow). That only builds the files; download them from that run's Artifacts.
+### Feature request
 
-The installers aren't signed with a paid certificate. On macOS, if the app is reported as "damaged", run `xattr -cr "/Applications/AI Cleaner.app"`. On Windows SmartScreen, click "More info" and then "Run anyway".
+```markdown
+Title: [Feature] Short description of the idea
 
-## AI junk cleanup
+**What you want to do:**
 
-| Tool | What it cleans |
-|---|---|
-| Claude Code | shell-snapshots, todos, debug, statsig, session-env, MCP logs; transcripts, file-history, backups (caution) |
-| Claude Desktop | Chromium caches, logs; scratch-workspaces, vm_bundles (caution) |
-| Codex CLI / Gemini CLI / Qwen Code | logs, tmp; session history (caution) |
-| Cursor / Windsurf / Trae / Trae CN / Kiro / Qoder / VS Code | Cache, CachedData, logs; workspaceStorage (caution) |
-| Cline / Roo Code / Kilo Code | task history and screenshots (caution) |
-| MCP dependencies | npx cache; uv cache, Playwright and Puppeteer browsers (caution) |
-| Project folders (you pick the folder) | `.aider*`, `__pycache__` and other Python caches, `.DS_Store`; Claude Code worktrees, `.specstory`, `*.orig/*.rej/*.bak`, `node_modules` (caution) |
-
-- **Safe** items are only caches and logs, which the tools rebuild. They are selected by default.
-- **Caution** items are session history, VM images and other large downloads. They are not selected by default.
-- **Keep last N days.** Session and log items modified in the last N days are skipped. The default is 7.
-- **Trash by default.** Deleted items go to the Trash or Recycle Bin and can be restored. Permanent deletion is a separate option you have to tick.
-- **Safety checks.** The app only deletes paths that came from the latest scan. It refuses the home folder, system folders and other paths that are too shallow.
-
-## Software management
-
-- **macOS** scans `/Applications`, `~/Applications`, `/System/Applications` and `/System/Library/CoreServices`.
-  - Each app is tagged by source: System, App Store, Homebrew or Manual install.
-  - Apps under `/System` or protected by SIP (`restricted` flag) are listed but can't be uninstalled.
-  - Uninstalling first quits the app. Homebrew apps go through `brew uninstall --cask`. Other apps are moved to the Trash. If an app needs admin rights, Finder deletes it and asks for your password.
-  - Leftovers are searched for under `~/Library` (Application Support, Caches, Preferences, Containers, Saved Application State and others), matched by bundle ID.
-- **Windows** reads the registry Uninstall keys (HKLM, WOW6432Node and HKCU) and runs `Get-AppxPackage`, so it lists both desktop programs and Store/UWP apps.
-  - System components and non-removable system apps are tagged and can't be uninstalled.
-  - MSI installs are removed with `msiexec /x {GUID} /qb`. Inno Setup and NSIS installers get silent flags added. Other uninstallers use the command from the registry.
-  - Apps installed for all users go through `Start-Process -Verb RunAs`, which shows a UAC prompt.
-  - Leftovers are searched for in `%APPDATA%`, `%LOCALAPPDATA%`, `%ProgramData%` and `Packages`.
-
-## Code layout
-
+**How it could work:**
 ```
-main.js            main process, IPC (re-checks every path the window asks to delete)
-preload.js         API exposed to the window
-src/junk-rules.js  AI junk rules (add new tools here)
-src/junk.js        scanning and deletion
-src/apps-mac.js    macOS app scan and uninstall
-src/apps-win.js    Windows app scan and uninstall
-renderer/          UI (plain HTML/CSS/JS, SVG icons)
-build/icon.svg     app icon source (icon.png is rendered from it)
+
+### New AI tool
+
+```markdown
+Title: [New Tool] Tool name
+
+**Tool:** name and link
+**System:** macOS / Windows
+**Where it stores files:** e.g. ~/.toolname/cache, %APPDATA%\ToolName\logs
+**What those files are:** cache / logs / session history / ...
+**Safe to delete?** Does the tool rebuild them on its own?
 ```
+
+Before attaching screenshots or paths, remove anything private, such as your user name, project names or file contents.
+
+## License
+
+[MIT](LICENSE) © 2026 shine96

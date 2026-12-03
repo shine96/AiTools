@@ -57,5 +57,10 @@
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0"
   },
-  "author": "AI Cleaner"
+  "author": "shine96",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shine96/ai-cleaner.git"
+  },
+  "homepage": "https://github.com/shine96/ai-cleaner"
 }

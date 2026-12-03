@@ -1,0 +1,359 @@
+/* global api */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function fmt(bytes) {
+  if (bytes == null) return '—';
+  if (bytes < 1024) return bytes + ' B';
+  const u = ['KB', 'MB', 'GB', 'TB']; let v = bytes, i = -1;
+  do { v /= 1024; i++; } while (v >= 1024 && i < u.length - 1);
+  return v.toFixed(v >= 100 ? 0 : 1) + ' ' + u[i];
+}
+const icon = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
+const shortPath = (p) => p.replace(/^\/Users\/[^/]+/, '~').replace(/^[A-Z]:\\Users\\[^\\]+/i, '~');
+
+let toastTimer;
+function toast(msg, ms = 3000) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms);
+}
+function busy(on, text) { $('#busy').hidden = !on; if (text) $('#busyText').textContent = text; }
+
+// 通用弹窗：返回 Promise<boolean>
+function modal({ title, body, ok = '确定', okClass = 'danger', extra = '', cancel = '取消' }) {
+  $('#mTitle').textContent = title;
+  $('#mBody').innerHTML = body;
+  $('#mExtra').innerHTML = extra;
+  $('#mOk').textContent = ok; $('#mOk').className = 'btn ' + okClass; $('#mOk').hidden = !ok; $('#mOk').disabled = false;
+  $('#mCancel').textContent = cancel; $('#mCancel').disabled = false;
+  $('#modal').hidden = false;
+  return new Promise((res) => {
+    $('#mOk').onclick = () => res(true);
+    $('#mCancel').onclick = () => { $('#modal').hidden = true; res(false); };
+  });
+}
+const closeModal = () => ($('#modal').hidden = true);
+
+// ---------------- 导航 ----------------
+$$('.nav').forEach((b) => b.addEventListener('click', () => {
+  $$('.nav').forEach((x) => x.classList.toggle('active', x === b));
+  $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'apps' && !apps.length) scanApps();
+}));
+
+let ENV = { platform: 'darwin' };
+api.env().then((e) => {
+  ENV = e;
+  const isWin = e.platform === 'win32';
+  $('#envInfo').textContent = `${isWin ? 'Windows' : e.platform === 'darwin' ? 'macOS' : 'Linux'} · v${e.version}`;
+  const tn = isWin ? '回收站' : '废纸篓';
+  $('#trashName').textContent = tn; $$('.trashName2').forEach((x) => (x.textContent = tn));
+  $('#appSearch').placeholder = isWin ? '搜索名称 / 发行商' : '搜索名称 / Bundle ID';
+});
+
+api.onProgress((p) => {
+  if ($('#busy').hidden) return;
+  if (p.total) $('#busyText').textContent = `${p.done}/${p.total}  ${p.current ? shortPath(p.current) : ''}`;
+  else if (p.current) $('#busyText').textContent = '扫描中… ' + shortPath(p.current);
+});
+
+// ================= AI 垃圾清理 =================
+let junkGroups = [];
+
+async function scanJunk() {
+  busy(true, '正在扫描 AI 工具目录…');
+  try {
+    const keepDays = Math.max(0, parseInt($('#keepDays').value, 10) || 0);
+    const res = await api.scanJunk({ keepDays });
+    // 保留之前扫描过的项目目录结果
+    junkGroups = [...res, ...junkGroups.filter((g) => g.id.startsWith('proj-'))];
+    renderJunk();
+    toast(`扫描完成，共发现 ${fmt(junkGroups.reduce((a, g) => a + g.size, 0))}`);
+  } catch (e) { toast('扫描失败：' + e.message); }
+  busy(false);
+}
+
+async function scanProject() {
+  const dir = await api.pickProject();
+  if (!dir) return;
+  busy(true, '正在扫描项目目录…');
+  try {
+    const res = await api.scanProject(dir);
+    junkGroups = [...junkGroups.filter((g) => !res.some((r) => r.id === g.id)), ...res];
+    renderJunk();
+    toast(res.length ? `在项目目录中发现 ${res.reduce((a, g) => a + g.items.length, 0)} 项` : '该目录下没有发现 AI/开发垃圾');
+  } catch (e) { toast('扫描失败：' + e.message); }
+  busy(false);
+}
+
+function renderJunk() {
+  const list = $('#junkList');
+  $('#junkEmpty').hidden = junkGroups.length > 0;
+  $('#junkBar').hidden = junkGroups.length === 0;
+  if (!junkGroups.length) { list.innerHTML = ''; $('#junkEmpty').innerHTML = '<div class="big">' + icon('sparkle') + '</div><div>非常干净，没有发现可清理的文件</div>'; return; }
+  const byTool = new Map();
+  junkGroups.forEach((g, gi) => { if (!byTool.has(g.tool)) byTool.set(g.tool, []); byTool.get(g.tool).push([g, gi]); });
+  let html = '';
+  for (const [tool, groups] of byTool) {
+    const total = groups.reduce((a, [g]) => a + g.size, 0);
+    html += `<div class="tool"><div class="tool-h"><input type="checkbox" class="tool-ck" data-tool="${esc(tool)}" />${esc(tool)}<span class="sz">${fmt(total)}</span></div>`;
+    for (const [g, gi] of groups) {
+      const def = g.risk === 'safe';
+      html += `<div class="rule" data-gi="${gi}">
+        <div class="rule-h">
+          <input type="checkbox" class="rule-ck" ${def ? 'checked' : ''} />
+          <div style="min-width:0"><div class="rule-name">${esc(g.name)} <span style="color:var(--dim);font-weight:400">· ${g.items.length} 项</span></div><div class="rule-desc" title="${esc(g.desc)}">${esc(g.desc)}</div></div>
+          <span class="badge ${g.risk}">${def ? '安全' : '谨慎'}</span>
+          <div class="r">${fmt(g.size)}</div>
+          <span class="caret">${icon('chevron')}</span>
+        </div>
+        <div class="items">${g.items.map((it, ii) => `
+          <div class="item"><input type="checkbox" class="item-ck" data-ii="${ii}" ${def ? 'checked' : ''} />
+          <span class="p" title="${esc(it.path)}">‎${esc(shortPath(it.path))}</span><span class="r">${fmt(it.size)}</span>
+          <button class="link reveal" data-p="${esc(it.path)}" title="在文件夹中显示">${icon('reveal')}</button></div>`).join('')}
+        </div></div>`;
+    }
+    html += '</div>';
+  }
+  list.innerHTML = html;
+  $$('.tool').forEach(syncToolCk);
+  updateJunkSummary();
+}
+
+function syncRuleCk(rule) {
+  const its = $$('.item-ck', rule); const n = its.filter((x) => x.checked).length;
+  const ck = $('.rule-ck', rule); ck.checked = n > 0 && n === its.length; ck.indeterminate = n > 0 && n < its.length;
+}
+function syncToolCk(tool) {
+  const rs = $$('.rule-ck', tool); const all = rs.every((x) => x.checked); const any = rs.some((x) => x.checked || x.indeterminate);
+  const ck = $('.tool-ck', tool); ck.checked = all; ck.indeterminate = any && !all;
+}
+function selectedJunk() {
+  const out = [];
+  $$('.rule').forEach((r) => {
+    const g = junkGroups[+r.dataset.gi];
+    $$('.item-ck', r).forEach((c) => { if (c.checked) out.push(g.items[+c.dataset.ii]); });
+  });
+  return out;
+}
+function updateJunkSummary() {
+  const sel = selectedJunk();
+  const total = junkGroups.reduce((a, g) => a + g.size, 0);
+  const s = sel.reduce((a, i) => a + i.size, 0);
+  $('#junkSummary').innerHTML = `共发现 <b>${fmt(total)}</b>，已选 <b style="color:var(--accent2)">${sel.length}</b> 项 / <b style="color:var(--accent2)">${fmt(s)}</b>`;
+  $('#btnClean').disabled = sel.length === 0;
+  $('#btnClean').textContent = `清理选中 (${fmt(s)})`;
+}
+
+$('#junkList').addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.classList.contains('reveal')) { api.reveal(t.dataset.p); return; }
+  if (t.matches('input')) return;
+  const h = t.closest('.rule-h'); if (h) h.parentElement.classList.toggle('open');
+});
+$('#junkList').addEventListener('change', (e) => {
+  const t = e.target; const tool = t.closest('.tool');
+  if (t.classList.contains('tool-ck')) {
+    $$('.rule-ck, .item-ck', tool).forEach((c) => { c.checked = t.checked; c.indeterminate = false; });
+  } else if (t.classList.contains('rule-ck')) {
+    $$('.item-ck', t.closest('.rule')).forEach((c) => (c.checked = t.checked));
+    syncToolCk(tool);
+  } else if (t.classList.contains('item-ck')) {
+    syncRuleCk(t.closest('.rule')); syncToolCk(tool);
+  }
+  updateJunkSummary();
+});
+
+async function cleanJunk() {
+  const sel = selectedJunk();
+  if (!sel.length) return;
+  const permanent = $('#permanent').checked;
+  const size = sel.reduce((a, i) => a + i.size, 0);
+  const caution = $$('.rule').filter((r) => junkGroups[+r.dataset.gi].risk === 'caution' && $$('.item-ck', r).some((c) => c.checked))
+    .map((r) => junkGroups[+r.dataset.gi]);
+  const ok = await modal({
+    title: permanent ? '彻底删除确认' : '清理确认',
+    body: `<p>将${permanent ? '<b style="color:var(--danger)">彻底删除（不可恢复）</b>' : '移到' + $('#trashName').textContent} <b>${sel.length}</b> 项，共 <b>${fmt(size)}</b>。</p>
+      ${caution.length ? `<p style="color:var(--warn)">包含「谨慎」类：${caution.map((g) => esc(g.tool + ' · ' + g.name)).join('、')}</p>` : ''}
+      <p style="color:var(--dim)">建议先退出相关 AI 工具，避免文件被占用。</p>`,
+    ok: permanent ? '彻底删除' : '开始清理',
+  });
+  closeModal();
+  if (!ok) return;
+  busy(true, '正在清理…');
+  const res = await api.deleteJunk(sel.map((i) => i.path), permanent);
+  busy(false);
+  const okSet = new Set(res.ok);
+  junkGroups = junkGroups.map((g) => {
+    const items = g.items.filter((i) => !okSet.has(i.path));
+    return { ...g, items, size: items.reduce((a, b) => a + b.size, 0) };
+  }).filter((g) => g.items.length);
+  renderJunk();
+  const freed = sel.filter((i) => okSet.has(i.path)).reduce((a, i) => a + i.size, 0);
+  if (res.failed.length) {
+    await modal({ title: `已清理 ${fmt(freed)}，${res.failed.length} 项失败`, ok: '', cancel: '关闭',
+      body: res.failed.map((f) => `<div class="item" style="grid-template-columns:1fr"><span class="p" title="${esc(f.path)}">‎${esc(shortPath(f.path))}</span><span style="color:var(--danger)">${esc(f.error)}</span></div>`).join('') });
+  } else toast(`清理完成，释放 ${fmt(freed)}`);
+}
+
+$('#btnScanJunk').onclick = scanJunk;
+$('#btnScanProject').onclick = scanProject;
+$('#btnClean').onclick = cleanJunk;
+
+// ================= 软件管理 =================
+let apps = [];
+let appFilter = 'all';
+const selectedApps = new Set();
+const iconCache = new Map();
+
+async function scanApps() {
+  busy(true, '正在扫描已安装的软件…');
+  try {
+    apps = await api.scanApps();
+    selectedApps.clear();
+    renderApps();
+    toast(`共发现 ${apps.length} 个软件，其中系统应用 ${apps.filter((a) => a.system).length} 个`);
+    loadSizes();
+  } catch (e) { toast('扫描失败：' + e.message); }
+  busy(false);
+}
+
+async function loadSizes() {
+  const need = apps.filter((a) => a.size == null).map((a) => a.id);
+  for (let i = 0; i < need.length; i += 12) {
+    const res = await api.appSizes(need.slice(i, i + 12));
+    for (const a of apps) if (res[a.id] != null) a.size = res[a.id];
+    for (const [id, s] of Object.entries(res)) {
+      const el = document.querySelector(`.tr[data-id="${CSS.escape(id)}"] .size`);
+      if (el) el.textContent = fmt(s);
+    }
+  }
+  if ($('#appSort').value === 'size') renderApps();
+  updateAppsSummary();
+}
+
+function visibleApps() {
+  const q = $('#appSearch').value.trim().toLowerCase();
+  let list = apps.filter((a) => appFilter === 'all' || (appFilter === 'system' ? a.system : !a.system));
+  if (q) list = list.filter((a) => [a.name, a.publisher, a.bundleId, a.location].some((x) => (x || '').toLowerCase().includes(q)));
+  if ($('#appSort').value === 'size') list = [...list].sort((a, b) => (b.size || 0) - (a.size || 0));
+  return list;
+}
+
+function renderApps() {
+  $('#appsEmpty').hidden = apps.length > 0;
+  $('#appsTable').hidden = apps.length === 0;
+  $('#appsBar').hidden = apps.length === 0;
+  $('#cAll').textContent = apps.length;
+  $('#cUser').textContent = apps.filter((a) => !a.system).length;
+  $('#cSys').textContent = apps.filter((a) => a.system).length;
+  const list = visibleApps();
+  $('#appRows').innerHTML = list.map((a) => `
+    <div class="tr ${a.system ? 'sys' : ''}" data-id="${esc(a.id)}">
+      <div><input type="checkbox" class="app-ck" ${a.uninstallable ? '' : 'disabled title="系统应用不可卸载"'} ${selectedApps.has(a.id) ? 'checked' : ''} /></div>
+      <div class="app">${iconCache.get(a.id) ? `<img src="${iconCache.get(a.id)}" />` : `<div class="ph">${esc((a.name || '?')[0])}</div>`}
+        <div><div class="n" title="${esc(a.name)}">${esc(a.name)}</div><div class="m" title="${esc(a.location || a.publisher)}">${esc(a.publisher || a.location || '')}</div></div></div>
+      <div class="ver" title="${esc(a.version)}">${esc(a.version || '—')}</div>
+      <div><span class="badge ${a.system ? 'sys' : 'src'}">${esc(a.source)}</span></div>
+      <div class="r size">${fmt(a.size)}</div>
+      <div class="r">${a.uninstallable ? `<button class="btn sm un">卸载</button>` : `<button class="link reveal-app" title="在文件夹中显示">${a.location ? icon('reveal') : ''}</button>`}</div>
+    </div>`).join('');
+  lazyIcons();
+  updateAppsSummary();
+}
+
+// 只为可见行加载图标
+const io = new IntersectionObserver((entries) => {
+  for (const en of entries) {
+    if (!en.isIntersecting) continue;
+    io.unobserve(en.target);
+    const id = en.target.dataset.id;
+    if (iconCache.has(id)) continue;
+    iconCache.set(id, null);
+    api.appIcon(id).then((url) => {
+      if (!url) return;
+      iconCache.set(id, url);
+      const ph = en.target.querySelector('.ph');
+      if (ph) { const img = new Image(); img.src = url; ph.replaceWith(img); }
+    });
+  }
+}, { root: $('#appsTable') });
+function lazyIcons() { $$('#appRows .tr').forEach((r) => { if (!iconCache.get(r.dataset.id)) io.observe(r); }); }
+
+function updateAppsSummary() {
+  const sel = apps.filter((a) => selectedApps.has(a.id));
+  const s = sel.reduce((x, a) => x + (a.size || 0), 0);
+  $('#appsSummary').innerHTML = `显示 ${visibleApps().length} / ${apps.length} 个软件` + (sel.length ? `，已选 <b style="color:var(--accent2)">${sel.length}</b> 个（${fmt(s)}）` : '');
+  $('#btnBatchUninstall').disabled = !sel.length;
+  $('#btnBatchUninstall').textContent = sel.length ? `一键卸载选中 (${sel.length})` : '一键卸载选中';
+  const vis = visibleApps().filter((a) => a.uninstallable);
+  $('#appAll').checked = vis.length > 0 && vis.every((a) => selectedApps.has(a.id));
+}
+
+$('#appRows').addEventListener('change', (e) => {
+  if (!e.target.classList.contains('app-ck')) return;
+  const id = e.target.closest('.tr').dataset.id;
+  e.target.checked ? selectedApps.add(id) : selectedApps.delete(id);
+  updateAppsSummary();
+});
+$('#appRows').addEventListener('click', (e) => {
+  const row = e.target.closest('.tr'); if (!row) return;
+  const a = apps.find((x) => x.id === row.dataset.id);
+  if (e.target.classList.contains('un')) uninstallFlow([a]);
+  else if (e.target.classList.contains('reveal-app') && a.location) api.reveal(a.location);
+});
+$('#appAll').addEventListener('change', (e) => {
+  for (const a of visibleApps()) if (a.uninstallable) e.target.checked ? selectedApps.add(a.id) : selectedApps.delete(a.id);
+  renderApps();
+});
+$$('#appFilter .chip').forEach((c) => c.addEventListener('click', () => {
+  appFilter = c.dataset.f; $$('#appFilter .chip').forEach((x) => x.classList.toggle('active', x === c)); renderApps();
+}));
+$('#appSearch').addEventListener('input', renderApps);
+$('#appSort').addEventListener('change', renderApps);
+$('#btnScanApps').onclick = scanApps;
+$('#btnBatchUninstall').onclick = () => uninstallFlow(apps.filter((a) => selectedApps.has(a.id)));
+
+// 卸载流程：查找残留 → 确认 → 逐个卸载 → 显示结果
+async function uninstallFlow(list) {
+  if (!list.length) return;
+  busy(true, '正在查找残留文件…');
+  const lefts = {};
+  for (const a of list) { $('#busyText').textContent = '正在查找残留：' + a.name; lefts[a.id] = await api.leftovers(a.id); }
+  busy(false);
+  const isWin = ENV.platform === 'win32';
+  const body = list.map((a) => `
+    <div class="u-app" data-id="${esc(a.id)}">
+      <div class="h">${iconCache.get(a.id) ? `<img src="${iconCache.get(a.id)}" width="22" height="22" />` : ''}<b>${esc(a.name)}</b>
+        <span style="color:var(--dim)">${esc(a.version)}</span> <span class="badge src">${esc(a.source)}</span><span class="st">${fmt(a.size)}</span></div>
+      ${lefts[a.id].length ? `<div class="lo"><div style="color:var(--dim);margin-bottom:4px">同时清理残留文件：</div>${lefts[a.id].map((l) => `
+        <label class="item"><input type="checkbox" class="lo-ck" data-p="${esc(l.path)}" checked /><span class="p" title="${esc(l.path)}">‎${esc(shortPath(l.path))}</span><span class="r">${fmt(l.size)}</span></label>`).join('')}</div>`
+        : '<div class="lo" style="color:var(--dim)">未发现残留文件</div>'}
+      <div class="log"></div>
+    </div>`).join('');
+  const extra = isWin ? '<label class="check"><input type="checkbox" id="silent" checked /> 静默卸载（尽量跳过卸载向导）</label>' : '<span style="color:var(--dim);font-size:12px">应用和残留将移到废纸篓</span>';
+  const ok = await modal({ title: `卸载 ${list.length} 个软件`, body, extra, ok: list.length > 1 ? '一键卸载全部' : '卸载' });
+  if (!ok) return;
+  const silent = isWin ? $('#silent').checked : true;
+  $('#mOk').disabled = true; $('#mCancel').disabled = true;
+  let okCount = 0;
+  for (const a of list) {
+    const box = $(`.u-app[data-id="${CSS.escape(a.id)}"]`);
+    const st = $('.st', box); st.className = 'st run'; st.textContent = '卸载中…';
+    box.scrollIntoView({ block: 'nearest' });
+    const leftovers = $$('.lo-ck', box).filter((c) => c.checked).map((c) => c.dataset.p);
+    $$('input', box).forEach((c) => (c.disabled = true));
+    const r = await api.uninstall(a.id, leftovers, silent);
+    if (r.ok) {
+      okCount++; st.className = 'st ok'; st.innerHTML = icon('check') + ' 已卸载';
+      selectedApps.delete(a.id);
+      apps = apps.filter((x) => x.id !== a.id);
+    } else { st.className = 'st err'; st.innerHTML = icon('x') + ' 失败'; }
+    $('.log', box).textContent = [...(r.log || []), r.error ? '错误：' + r.error : '', ...(r.failed || []).map((f) => `残留清理失败：${f.path}（${f.error}）`)].filter(Boolean).join('\n');
+  }
+  $('#mCancel').disabled = false; $('#mCancel').textContent = '完成'; $('#mOk').hidden = true;
+  renderApps();
+  toast(`卸载完成：成功 ${okCount} / ${list.length}`);
+  // Windows 上部分卸载程序会异步运行，稍后自动重新扫描
+  if (isWin) setTimeout(() => { if ($('#modal').hidden) scanApps(); }, 8000);
+}

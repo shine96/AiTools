@@ -1,0 +1,61 @@
+{
+  "name": "ai-cleaner",
+  "productName": "AI Cleaner",
+  "version": "1.0.0",
+  "description": "清理 AI Agent 工具产生的无用文件，扫描并一键卸载已安装软件（macOS / Windows）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node scripts/selftest.js",
+    "dist:mac": "electron-builder --mac --x64 --arm64 --publish never",
+    "dist:win": "electron-builder --win --ia32 --x64 --arm64 --publish never"
+  },
+  "license": "MIT",
+  "build": {
+    "appId": "com.local.aicleaner",
+    "productName": "AI Cleaner",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "renderer/**/*",
+      "build/icon.png"
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "AI-Cleaner-${version}-mac-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "AI-Cleaner-${version}-win-${arch}-setup.${ext}"
+    },
+    "directories": {
+      "buildResources": "build"
+    },
+    "icon": "build/icon.png",
+    "publish": null,
+    "portable": {
+      "artifactName": "AI-Cleaner-${version}-win-${arch}-portable.${ext}"
+    },
+    "dmg": {
+      "artifactName": "AI-Cleaner-${version}-mac-${arch}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "AI Cleaner"
+}

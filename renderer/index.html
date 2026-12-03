@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>AI Cleaner</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 线条图标（不使用 Emoji） -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2.5 14.3 9.7 21.5 12 14.3 14.3 12 21.5 9.7 14.3 2.5 12 9.7 9.7Z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-clean" viewBox="0 0 24 24"><path d="M14 3 21 10"/><path d="M17.5 6.5 11 13"/><path d="M11 13c-2-1-5 0-6.5 2.5L3 21l5.5-1.5C11 18 12 15 11 13Z"/><path d="M6 18.5 7.5 17"/></symbol>
+      <symbol id="i-apps" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></symbol>
+      <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></symbol>
+      <symbol id="i-reveal" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    </defs>
+  </svg>
+  <aside class="side">
+    <div class="drag"></div>
+    <div class="brand"><span class="logo"><svg class="i"><use href="#i-logo"/></svg></span> AI Cleaner</div>
+    <nav>
+      <button class="nav active" data-tab="junk"><svg class="i"><use href="#i-clean"/></svg> AI 垃圾清理</button>
+      <button class="nav" data-tab="apps"><svg class="i"><use href="#i-apps"/></svg> 软件管理</button>
+    </nav>
+    <div class="side-foot" id="envInfo"></div>
+  </aside>
+
+  <main>
+    <!-- ============ AI 垃圾清理 ============ -->
+    <section id="tab-junk" class="tab active">
+      <header class="top">
+        <div>
+          <h1>AI 垃圾清理</h1>
+          <p class="sub">清理 Claude Code、Codex、Cursor、Windsurf、Trae、Cline 等 AI 工具产生的缓存、日志、会话残留</p>
+        </div>
+        <div class="actions">
+          <label class="field" title="会话记录/日志类只清理超过 N 天未修改的项">保留最近 <input id="keepDays" type="number" min="0" value="7" /> 天</label>
+          <button id="btnScanProject" class="btn ghost">扫描项目目录…</button>
+          <button id="btnScanJunk" class="btn primary">开始扫描</button>
+        </div>
+      </header>
+      <div class="hint">建议清理前退出对应的 AI 工具。默认移到<b id="trashName">废纸篓</b>，可随时恢复；「谨慎」类为会话记录、虚拟机镜像等，默认不勾选。</div>
+      <div id="junkEmpty" class="empty">
+        <div class="big"><svg class="i"><use href="#i-clean"/></svg></div>
+        <div>点击「开始扫描」查找 AI 工具产生的无用文件</div>
+      </div>
+      <div id="junkList" class="list"></div>
+      <footer class="bar" id="junkBar" hidden>
+        <div><span id="junkSummary"></span></div>
+        <div class="actions">
+          <label class="check"><input type="checkbox" id="permanent" /> 彻底删除（不进<span class="trashName2">废纸篓</span>）</label>
+          <button id="btnClean" class="btn danger">清理选中</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ============ 软件管理 ============ -->
+    <section id="tab-apps" class="tab">
+      <header class="top">
+        <div>
+          <h1>软件管理</h1>
+          <p class="sub" id="appsSub">扫描所有已安装软件（包括系统应用），支持批量一键卸载并清理残留</p>
+        </div>
+        <div class="actions">
+          <input id="appSearch" class="search" placeholder="搜索名称 / 发行商 / Bundle ID" />
+          <button id="btnScanApps" class="btn primary">扫描软件</button>
+        </div>
+      </header>
+      <div class="filters">
+        <div class="chips" id="appFilter">
+          <button class="chip active" data-f="all">全部 <i id="cAll">0</i></button>
+          <button class="chip" data-f="user">用户安装 <i id="cUser">0</i></button>
+          <button class="chip" data-f="system">系统应用 <i id="cSys">0</i></button>
+        </div>
+        <select id="appSort" class="select">
+          <option value="name">按名称</option>
+          <option value="size">按大小</option>
+        </select>
+      </div>
+      <div id="appsEmpty" class="empty">
+        <div class="big"><svg class="i"><use href="#i-apps"/></svg></div>
+        <div>点击「扫描软件」列出本机所有应用</div>
+      </div>
+      <div id="appsTable" class="table" hidden>
+        <div class="tr th">
+          <div><input type="checkbox" id="appAll" /></div>
+          <div>应用</div><div>版本</div><div>来源</div><div class="r">大小</div><div></div>
+        </div>
+        <div id="appRows"></div>
+      </div>
+      <footer class="bar" id="appsBar" hidden>
+        <div id="appsSummary"></div>
+        <div class="actions"><button id="btnBatchUninstall" class="btn danger" disabled>一键卸载选中</button></div>
+      </footer>
+    </section>
+  </main>
+
+  <!-- 弹窗 -->
+  <div id="modal" class="modal" hidden>
+    <div class="dialog">
+      <h2 id="mTitle"></h2>
+      <div id="mBody" class="mbody"></div>
+      <div class="mfoot">
+        <div id="mExtra"></div>
+        <div class="actions">
+          <button id="mCancel" class="btn ghost">取消</button>
+          <button id="mOk" class="btn danger">确定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+  <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyText">处理中…</div></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage } = require('electron');
+const path = require('path');
+const junk = require('./src/junk');
+const appsImpl = process.platform === 'win32' ? require('./src/apps-win') : require('./src/apps-mac');
+
+let win;
+let lastApps = [];          // 最近一次扫描的应用列表（卸载时以此为准，不信任渲染进程传来的数据）
+let lastJunkPaths = new Set(); // 最近一次扫描出的可清理路径
+const leftoverCache = new Map(); // appId -> 残留路径集合
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1180, height: 780, minWidth: 960, minHeight: 600,
+    title: 'AI Cleaner',
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    backgroundColor: '#0f1115',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.setMenuBarVisibility(false);
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+const send = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data);
+const trash = (p) => shell.trashItem(p);
+
+ipcMain.handle('env', () => ({ platform: process.platform, version: app.getVersion() }));
+
+// ---- AI 垃圾 ----
+ipcMain.handle('junk:scan', async (_e, opts) => {
+  const res = await junk.scanJunk(opts, (p) => send('progress', { scope: 'junk', ...p }));
+  for (const g of res) for (const it of g.items) lastJunkPaths.add(it.path);
+  return res;
+});
+ipcMain.handle('junk:pickProject', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: '选择要扫描的项目目录' });
+  return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle('junk:scanProject', async (_e, dir) => {
+  const res = await junk.scanProjects(dir, {}, (p) => send('progress', { scope: 'junk', ...p }));
+  for (const g of res) for (const it of g.items) lastJunkPaths.add(it.path);
+  return res;
+});
+ipcMain.handle('junk:delete', async (_e, { paths, permanent }) => {
+  const allowed = paths.filter((p) => lastJunkPaths.has(p)); // 只允许删除扫描结果中的路径
+  const res = await junk.deletePaths(allowed, { permanent, trash }, (p) => send('progress', { scope: 'junk-del', ...p }));
+  for (const p of res.ok) lastJunkPaths.delete(p);
+  return res;
+});
+
+// ---- 软件管理 ----
+ipcMain.handle('apps:scan', async () => {
+  lastApps = await appsImpl.scanApps();
+  return lastApps;
+});
+ipcMain.handle('apps:sizes', async (_e, ids) => {
+  const res = await appsImpl.appSizes(ids, lastApps);
+  for (const a of lastApps) if (res[a.id] != null) a.size = res[a.id];
+  return res;
+});
+ipcMain.handle('apps:icon', async (_e, id) => {
+  const a = lastApps.find((x) => x.id === id);
+  if (!a) return null;
+  const target = process.platform === 'win32' ? (a.icon || '') : a.location;
+  if (!target) return null;
+  try {
+    // macOS 上 getFileIcon 对 .app 只返回通用图标，改用 QuickLook 缩略图获取真实图标
+    const img = process.platform === 'darwin'
+      ? await nativeImage.createThumbnailFromPath(target, { width: 64, height: 64 })
+      : await app.getFileIcon(target, { size: 'normal' });
+    return img.isEmpty() ? null : img.toDataURL();
+  } catch { return null; }
+});
+ipcMain.handle('apps:leftovers', async (_e, id) => {
+  const a = lastApps.find((x) => x.id === id);
+  if (!a) return [];
+  const res = await appsImpl.findLeftovers(a);
+  leftoverCache.set(id, new Set(res.map((r) => r.path)));
+  return res;
+});
+ipcMain.handle('apps:uninstall', async (_e, { id, leftovers = [], silent = true }) => {
+  const a = lastApps.find((x) => x.id === id);
+  if (!a) return { ok: false, error: '未找到该应用，请重新扫描' };
+  if (!a.uninstallable) return { ok: false, error: '系统应用不可卸载' };
+  const allowed = leftovers.filter((p) => leftoverCache.get(id)?.has(p) && junk.isSafeToDelete(p));
+  try {
+    const r = await appsImpl.uninstall(a, { leftovers: allowed, trash, silent });
+    return { ...r, ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
+
+app.whenReady().then(() => {
+  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
+  createWindow();
+});
+app.on('window-all-closed', () => app.quit());
+app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

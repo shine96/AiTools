@@ -171,3 +171,10 @@ body.overlay-titlebar .upd-pill { right: 150px; } /* 让出 Windows 右上角的
 
 #updDl { margin-top: 14px; }
 #updDl .prog-pct { font-size: 22px; }
+
+/* 不可卸载标记、卸载系统应用的提醒 */
+.lock { font-size: 11px; color: var(--dim); margin-right: 6px; cursor: help; }
+.sys-warn { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px;
+  background: rgba(239,91,91,.12); border: 1px solid rgba(239,91,91,.35); color: #f3b3b3; font-size: 12.5px; line-height: 1.6; }
+.sys-warn .i { width: 18px; height: 18px; color: var(--danger); flex: none; margin-top: 1px; }
+.sys-warn b { color: #ffd0d0; }

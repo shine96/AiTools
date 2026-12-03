@@ -105,6 +105,7 @@ async function scanApps() {
       cask: casks[base] || null,
       size: null, // 稍后异步计算
       uninstallable: !system,
+      blockReason: system ? 'macOS 系统应用受系统完整性保护（SIP），无法卸载' : '',
     };
   }));
   return apps.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
@@ -166,7 +167,7 @@ async function quitApp(app) {
 
 // 卸载：退出应用 → (Homebrew 卸载 | 移到废纸篓 | Finder 授权删除) → 清理选中的残留
 async function uninstall(app, { leftovers = [], trash }) {
-  if (app.system) throw new Error('系统应用受 SIP 保护，无法卸载');
+  if (!app.uninstallable) throw new Error(app.blockReason || '该应用不可卸载');
   await quitApp(app);
   const log = [];
   let removed = false;

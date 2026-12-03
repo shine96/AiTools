@@ -26,7 +26,21 @@ function ps(script, timeout = 120000) {
 const psq = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const parseJson = (s) => { try { const v = JSON.parse(s.trim() || '[]'); return Array.isArray(v) ? v : [v]; } catch { return []; } };
 
-const REG_SCRIPT = `
+// 解析间接字符串：注册表里的 "@C:\x.dll,-123"、应用包清单里的 "ms-resource:AppName" 都要通过 SHLoadIndirectString 转成真实名称
+const RES_PRELUDE = `
+$resOk = $false
+try {
+  Add-Type -Namespace AiCleaner -Name Res -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int SHLoadIndirectString(string src, System.Text.StringBuilder buf, int size, IntPtr reserved);' -ErrorAction Stop
+  $resOk = $true
+} catch {}
+function Res([string]$s) {
+  if (-not $resOk -or -not $s) { return $null }
+  $sb = New-Object System.Text.StringBuilder 1024
+  if ([AiCleaner.Res]::SHLoadIndirectString($s, $sb, $sb.Capacity, [IntPtr]::Zero) -eq 0 -and $sb.Length) { return $sb.ToString() }
+  return $null
+}`;
+
+const REG_SCRIPT = `${RES_PRELUDE}
 $keys = @(
  @{p='HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'; s='HKLM'},
  @{p='HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'; s='HKLM32'},
@@ -34,43 +48,102 @@ $keys = @(
 )
 $out = foreach ($k in $keys) {
   Get-ItemProperty $k.p -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName } | ForEach-Object {
+    $name = [string]$_.DisplayName
+    if ($name.StartsWith('@')) { $r = Res $name; if ($r) { $name = $r } }
     [pscustomobject]@{
-      hive=$k.s; key=$_.PSChildName; name=$_.DisplayName; version=$_.DisplayVersion; publisher=$_.Publisher;
+      hive=$k.s; key=$_.PSChildName; name=$name; version=$_.DisplayVersion; publisher=$_.Publisher;
       location=$_.InstallLocation; uninstall=$_.UninstallString; quiet=$_.QuietUninstallString;
       size=$_.EstimatedSize; sys=$_.SystemComponent; msi=$_.WindowsInstaller; parent=$_.ParentKeyName;
-      release=$_.ReleaseType; icon=$_.DisplayIcon; date=$_.InstallDate
+      release=$_.ReleaseType; icon=$_.DisplayIcon; date=$_.InstallDate; noRemove=$_.NoRemove
     }
   }
 }
 @($out) | ConvertTo-Json -Depth 2 -Compress`;
 
-const APPX_SCRIPT = `
+// 应用包名称：优先用开始菜单里的名称，其次读 AppxManifest.xml 的 DisplayName（ms-resource 需解析）
+const APPX_SCRIPT = `${RES_PRELUDE}
+function PkgRes([string]$v, $pkg) {
+  if (-not $v) { return $null }
+  if (-not $v.StartsWith('ms-resource:')) { return $v }
+  $k = $v.Substring(12)
+  $cands = if ($k.StartsWith('//')) { @("ms-resource:$k") }
+           elseif ($k.StartsWith('/')) { @("ms-resource://$($pkg.Name)$k") }
+           else { @("ms-resource://$($pkg.Name)/resources/$k", "ms-resource://$($pkg.Name)/$k", "ms-resource:$k") }
+  foreach ($c in $cands) { $r = Res "@{$($pkg.PackageFullName)?$c}"; if ($r -and -not $r.StartsWith('ms-resource:')) { return $r } }
+  return $null
+}
 $names = @{}
-try { Get-StartApps | ForEach-Object { $f = ($_.AppID -split '!')[0]; if (-not $names.ContainsKey($f)) { $names[$f] = $_.Name } } } catch {}
+try { Get-StartApps | ForEach-Object { $f = ($_.AppID -split '!')[0]; if ($f -and -not $names.ContainsKey($f)) { $names[$f] = $_.Name } } } catch {}
 $out = Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage } | ForEach-Object {
+  $pkg = $_
+  $display = $names[$pkg.PackageFamilyName]
+  $hasApp = $false
+  try {
+    $mf = Join-Path $pkg.InstallLocation 'AppxManifest.xml'
+    if (Test-Path -LiteralPath $mf) {
+      $x = [xml](Get-Content -LiteralPath $mf -Raw -Encoding UTF8)
+      $apps = @($x.Package.Applications.Application)
+      $hasApp = $apps.Count -gt 0 -and $apps[0]
+      if (-not $display) { $display = PkgRes ([string]$x.Package.Properties.DisplayName) $pkg }
+      if (-not $display -and $hasApp) {
+        foreach ($a in $apps) {
+          $ve = $a.SelectSingleNode("*[local-name()='VisualElements']")
+          if ($ve) { $display = PkgRes ([string]$ve.GetAttribute('DisplayName')) $pkg; if ($display) { break } }
+        }
+      }
+    }
+  } catch {}
   [pscustomobject]@{
-    name=$_.Name; display=$names[$_.PackageFamilyName]; full=$_.PackageFullName; version=$_.Version.ToString();
-    publisher=$_.Publisher; location=$_.InstallLocation; sig=$_.SignatureKind.ToString(); nonRemovable=[bool]$_.NonRemovable
+    name=$pkg.Name; display=$display; family=$pkg.PackageFamilyName; full=$pkg.PackageFullName; version=$pkg.Version.ToString();
+    publisher=$pkg.Publisher; location=$pkg.InstallLocation; sig=$pkg.SignatureKind.ToString(); nonRemovable=[bool]$pkg.NonRemovable;
+    hasApp=[bool]$hasApp
   }
 }
 @($out) | ConvertTo-Json -Depth 2 -Compress`;
 
 const RUNTIME_RE = /Redistributable|Runtime|\.NET|Windows SDK|WebView2|Visual C\+\+|DirectX|Windows Driver/i;
+const GUID_RE = /^\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?$/i;
+const MS_PUBLISHER_RE = /^Microsoft( Corporation)?$/i;
+// Windows 自带的组件名称（由 Microsoft 发布且属于系统的一部分）
+const WIN_COMPONENT_RE = /^(Windows |Microsoft Update Health|Update for Windows|Microsoft Windows Desktop Runtime)|PC Health Check|Windows PC 健康状况检查/i;
 
-async function scanApps() {
-  const [reg, appx] = await Promise.all([ps(REG_SCRIPT), ps(APPX_SCRIPT)]);
+// 把注册表条目分类。只有 Microsoft 发布的隐藏组件 / Windows 自带组件才算「系统」，
+// 以前把「隐藏组件」和「没有卸载命令」都当成系统，会误伤手动安装的软件。
+function classifyWin32(r) {
+  const publisher = String(r.publisher || '').trim();
+  const isMs = MS_PUBLISHER_RE.test(publisher);
+  const msiGuid = (String(r.key).match(/\{[0-9A-F-]{36}\}/i) || String(r.uninstall || '').match(/\{[0-9A-F-]{36}\}/i) || [])[0];
+  const msi = r.msi === 1 || /msiexec/i.test(r.uninstall || '');
+  const system = isMs && (r.sys === 1 || WIN_COMPONENT_RE.test(r.name));
+  const canRun = !!(r.uninstall || r.quiet || (msi && msiGuid));
+  let blockReason = '';
+  if (!canRun) blockReason = '没有找到卸载程序，请到软件自带的卸载入口卸载';
+  else if (r.noRemove === 1 && !r.uninstall && !r.quiet) blockReason = '该软件禁止卸载';
+  return { system, msi, uninstallable: !blockReason, blockReason };
+}
+
+function classifyAppx(a) {
+  const system = a.sig === 'System' || !!a.nonRemovable;
+  const blockReason = a.nonRemovable ? 'Windows 不允许卸载这个内置组件' : '';
+  return { system, uninstallable: !blockReason, blockReason };
+}
+
+function parseRegistry(rows) {
   const apps = [];
-  const seen = new Set();
-  for (const r of parseJson(reg.stdout)) {
+  const byName = new Map();
+  // 先处理可见条目，再处理隐藏条目：同名同版本时保留可见的那个
+  const sorted = [...rows].sort((x, y) => (x.sys === 1) - (y.sys === 1));
+  for (const r of sorted) {
     if (r.parent || /Update|Hotfix|Security Update/i.test(r.release || '')) continue; // 跳过补丁
-    const dedupe = (r.name + '|' + (r.version || '')).toLowerCase();
-    if (seen.has(dedupe)) continue;
-    seen.add(dedupe);
-    const system = r.sys === 1 || !r.uninstall;
-    apps.push({
+    const name = String(r.name || '').trim();
+    if (!name || GUID_RE.test(name)) continue;
+    const dedupe = (name + '|' + (r.version || '')).toLowerCase();
+    if (byName.has(dedupe)) continue;
+    const c = classifyWin32(r);
+    const app = {
       id: `${r.hive}:${r.key}`,
       kind: 'win32',
-      name: r.name,
+      name,
       version: r.version || '',
       publisher: r.publisher || '',
       location: r.location || '',
@@ -78,30 +151,52 @@ async function scanApps() {
       key: r.key,
       uninstallString: r.uninstall || '',
       quietString: r.quiet || '',
-      msi: r.msi === 1 || /msiexec/i.test(r.uninstall || ''),
+      msi: c.msi,
       icon: (r.icon || '').replace(/^"|"?,-?\d+$|"$/g, ''),
       size: r.size ? Number(r.size) * 1024 : null,
-      system,
-      source: system ? '系统组件' : RUNTIME_RE.test(r.name) ? '运行库' : (r.hive === 'HKCU' ? '当前用户' : '桌面程序'),
-      uninstallable: !system,
-    });
+      system: c.system,
+      source: c.system ? '系统组件' : RUNTIME_RE.test(name) ? '运行库' : (r.hive === 'HKCU' ? '当前用户' : '桌面程序'),
+      uninstallable: c.uninstallable,
+      blockReason: c.blockReason,
+    };
+    byName.set(dedupe, app);
+    apps.push(app);
   }
-  for (const a of parseJson(appx.stdout)) {
-    const system = a.sig === 'System' || a.nonRemovable;
+  return apps;
+}
+
+function parseAppx(rows) {
+  const apps = [];
+  for (const a of rows) {
+    let name = String(a.display || '').trim();
+    if (!name || name.startsWith('ms-resource:')) name = a.name;
+    // 名称解析不出来、又没有可启动界面的系统包（如 1527c705-…）是 Windows 内部组件，列出来只会是一串 GUID
+    if (GUID_RE.test(name)) {
+      if (a.sig === 'System' || a.nonRemovable || !a.hasApp) continue;
+      name = (a.family || a.name).split('_')[0];
+    }
+    const c = classifyAppx(a);
     apps.push({
       id: 'appx:' + a.full,
       kind: 'appx',
-      name: a.display || a.name,
+      name,
       version: a.version || '',
       publisher: (a.publisher || '').replace(/^CN=([^,]+).*$/, '$1'),
       location: a.location || '',
       packageFullName: a.full,
       size: null,
-      system,
-      source: system ? '系统应用' : (a.sig === 'Store' ? '应用商店' : 'UWP 应用'),
-      uninstallable: !system,
+      system: c.system,
+      source: c.system ? '系统应用' : (a.sig === 'Store' ? '应用商店' : 'UWP 应用'),
+      uninstallable: c.uninstallable,
+      blockReason: c.blockReason,
     });
   }
+  return apps;
+}
+
+async function scanApps() {
+  const [reg, appx] = await Promise.all([ps(REG_SCRIPT), ps(APPX_SCRIPT)]);
+  const apps = [...parseRegistry(parseJson(reg.stdout)), ...parseAppx(parseJson(appx.stdout))];
   return apps.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
 }
 
@@ -165,8 +260,8 @@ function buildCommand(app, silent) {
     const guid = (app.key.match(/\{[0-9A-F-]{36}\}/i) || (app.uninstallString.match(/\{[0-9A-F-]{36}\}/i)) || [])[0];
     if (guid) return { exe: 'msiexec.exe', args: `/x ${guid} ${silent ? '/qb /norestart' : ''}`.trim() };
   }
-  if (silent && app.quietString) return splitCommand(app.quietString);
-  const c = splitCommand(app.uninstallString);
+  if ((silent || !app.uninstallString) && app.quietString) return splitCommand(app.quietString);
+  const c = splitCommand(app.uninstallString || '');
   if (silent) {
     const exe = path.win32.basename(c.exe).toLowerCase();
     if (/^unins\d+\.exe$/.test(exe) && !/VERYSILENT/i.test(c.args)) c.args += ' /VERYSILENT /SUPPRESSMSGBOXES /NORESTART'; // Inno Setup
@@ -229,11 +324,15 @@ Done 'failed' $code
 
 // 返回 { ok, canceled, log, failed }；只有确认卸载成功后才清理残留
 async function uninstall(app, { leftovers = [], trash, silent = true }) {
-  if (app.system) throw new Error('系统组件不可卸载');
+  if (!app.uninstallable) throw new Error(app.blockReason || '该软件不可卸载');
   const log = [];
   if (app.kind === 'appx') {
     const r = await ps(`Remove-AppxPackage -Package ${psq(app.packageFullName)} -ErrorAction Stop`, 300000);
-    if (r.code) throw new Error('卸载失败：' + r.stderr.trim().split('\n')[0]);
+    if (r.code) {
+      if (/0x80073CFA|0x80070032|cannot be uninstalled|无法卸载|part of Windows/i.test(r.stderr)) throw new Error('这是 Windows 内置组件，Windows 不允许卸载');
+      if (/0x80073D19|another user/i.test(r.stderr)) throw new Error('该应用由其他用户或系统预装，需要管理员权限卸载');
+      throw new Error('卸载失败：' + r.stderr.trim().split('\n')[0]);
+    }
     log.push('已移除应用包 ' + app.packageFullName);
   } else {
     const { exe, args } = buildCommand(app, silent);
@@ -260,4 +359,4 @@ async function uninstall(app, { leftovers = [], trash, silent = true }) {
   return { ok: true, log, failed };
 }
 
-module.exports = { scanApps, appSizes, findLeftovers, uninstall, _test: { splitCommand, buildCommand, uninstallScript } };
+module.exports = { scanApps, appSizes, findLeftovers, uninstall, _test: { splitCommand, buildCommand, uninstallScript, parseRegistry, parseAppx, REG_SCRIPT, APPX_SCRIPT } };

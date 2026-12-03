@@ -45,7 +45,7 @@ AI Cleaner finds these files, explains what each one is, and lets you choose wha
   - macOS: Homebrew apps go through `brew uninstall --cask`. Other apps go to the Trash, and Finder asks for your password when admin rights are needed.
   - Windows: MSI, Inno Setup and NSIS installers run silently. Store apps are removed with `Remove-AppxPackage`. UAC asks for confirmation when needed.
 - **Leftover cleanup.** It finds the preferences, caches and support folders an app leaves behind and lists them so you can choose what to remove.
-- **System apps are protected.** macOS apps protected by SIP and Windows system components are listed but can't be uninstalled.
+- **System apps are handled with care.** macOS apps protected by SIP and Windows components that Windows doesn't allow to be removed are listed but can't be uninstalled. Other Windows system apps can be uninstalled after a clear warning.
 
 ## Download
 
@@ -102,7 +102,7 @@ Tip: quit the AI tools whose files you are cleaning first, so no files are in us
    - On Windows, keep **静默卸载** (Silent uninstall) on to skip each uninstaller's wizard.
 5. The status of each app is shown when it finishes. On macOS, apps go to the Trash. On Windows, the app's own uninstaller runs.
 
-System apps are listed so you can see everything installed, but they can't be uninstalled.
+System apps are listed so you can see everything installed. Apps marked **不可卸载** (Can't uninstall) are locked; hover over the label to see why. On Windows, removable system apps can be ticked and uninstalled, and the confirmation window shows a red warning first. **全部** (All) select-all never ticks system apps; switch to **系统应用** (System Apps) to select them.
 
 ### Updates
 

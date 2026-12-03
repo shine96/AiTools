@@ -84,7 +84,7 @@ ipcMain.handle('apps:leftovers', async (_e, id) => {
 ipcMain.handle('apps:uninstall', async (_e, { id, leftovers = [], silent = true }) => {
   const a = lastApps.find((x) => x.id === id);
   if (!a) return { ok: false, error: '未找到该应用，请重新扫描' };
-  if (!a.uninstallable) return { ok: false, error: '系统应用不可卸载' };
+  if (!a.uninstallable) return { ok: false, error: a.blockReason || '该软件不可卸载' };
   const allowed = leftovers.filter((p) => leftoverCache.get(id)?.has(p) && junk.isSafeToDelete(p));
   try {
     return await appsImpl.uninstall(a, { leftovers: allowed, trash, silent }); // { ok, canceled, log, failed }

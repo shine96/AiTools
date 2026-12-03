@@ -301,13 +301,13 @@ function renderApps() {
   const list = visibleApps();
   $('#appRows').innerHTML = list.map((a) => `
     <div class="tr ${a.system ? 'sys' : ''}" data-id="${esc(a.id)}">
-      <div><input type="checkbox" class="app-ck" ${a.uninstallable ? '' : 'disabled title="系统应用不可卸载"'} ${selectedApps.has(a.id) ? 'checked' : ''} /></div>
+      <div><input type="checkbox" class="app-ck" ${a.uninstallable ? '' : `disabled title="${esc(a.blockReason || '不可卸载')}"`} ${selectedApps.has(a.id) ? 'checked' : ''} /></div>
       <div class="app">${iconCache.get(a.id) ? `<img src="${iconCache.get(a.id)}" />` : `<div class="ph">${esc((a.name || '?')[0])}</div>`}
         <div><div class="n" title="${esc(a.name)}">${esc(a.name)}</div><div class="m" title="${esc(a.location || a.publisher)}">${esc(a.publisher || a.location || '')}</div></div></div>
       <div class="ver" title="${esc(a.version)}">${esc(a.version || '—')}</div>
       <div><span class="badge ${a.system ? 'sys' : 'src'}">${esc(a.source)}</span></div>
       <div class="r size">${fmt(a.size)}</div>
-      <div class="r">${a.uninstallable ? `<button class="btn sm un">卸载</button>` : `<button class="link reveal-app" title="在文件夹中显示">${a.location ? icon('reveal') : ''}</button>`}</div>
+      <div class="r">${a.uninstallable ? `<button class="btn sm un">卸载</button>` : `<span class="lock" title="${esc(a.blockReason || '不可卸载')}">不可卸载</span>${a.location ? `<button class="link reveal-app" title="在文件夹中显示">${icon('reveal')}</button>` : ''}`}</div>
     </div>`).join('');
   lazyIcons();
   updateAppsSummary();
@@ -331,13 +331,16 @@ const io = new IntersectionObserver((entries) => {
 }, { root: $('#appsTable') });
 function lazyIcons() { $$('#appRows .tr').forEach((r) => { if (!iconCache.get(r.dataset.id)) io.observe(r); }); }
 
+// 全选时不会顺带选中系统应用（除非当前正在看「系统应用」筛选），避免误删
+const bulkSelectable = (a) => a.uninstallable && (!a.system || appFilter === 'system');
+
 function updateAppsSummary() {
   const sel = apps.filter((a) => selectedApps.has(a.id));
   const s = sel.reduce((x, a) => x + (a.size || 0), 0);
   $('#appsSummary').innerHTML = `显示 ${visibleApps().length} / ${apps.length} 个软件` + (sel.length ? `，已选 <b style="color:var(--accent2)">${sel.length}</b> 个（${fmt(s)}）` : '');
   $('#btnBatchUninstall').disabled = !sel.length;
   $('#btnBatchUninstall').textContent = sel.length ? `一键卸载选中 (${sel.length})` : '一键卸载选中';
-  const vis = visibleApps().filter((a) => a.uninstallable);
+  const vis = visibleApps().filter(bulkSelectable);
   $('#appAll').checked = vis.length > 0 && vis.every((a) => selectedApps.has(a.id));
 }
 
@@ -354,7 +357,7 @@ $('#appRows').addEventListener('click', (e) => {
   else if (e.target.classList.contains('reveal-app') && a.location) api.reveal(a.location);
 });
 $('#appAll').addEventListener('change', (e) => {
-  for (const a of visibleApps()) if (a.uninstallable) e.target.checked ? selectedApps.add(a.id) : selectedApps.delete(a.id);
+  for (const a of visibleApps()) if (bulkSelectable(a)) e.target.checked ? selectedApps.add(a.id) : selectedApps.delete(a.id);
   renderApps();
 });
 $$('#appFilter .chip').forEach((c) => c.addEventListener('click', () => {
@@ -382,8 +385,10 @@ async function uninstallFlow(list) {
         : '<div class="lo" style="color:var(--dim)">未发现残留文件</div>'}
       <div class="log"></div>
     </div>`).join('');
+  const sysList = list.filter((a) => a.system);
+  const warn = sysList.length ? `<div class="sys-warn">${icon('warn')}<div><b>其中 ${sysList.length} 个是系统应用或系统组件</b>：${sysList.map((a) => esc(a.name)).join('、')}。卸载后可能导致相关系统功能无法使用，请确认你知道它的用途。</div></div>` : '';
   const extra = isWin ? '<label class="check"><input type="checkbox" id="silent" checked /> 静默卸载（尽量跳过卸载向导）</label>' : '<span style="color:var(--dim);font-size:12px">应用和残留将移到废纸篓</span>';
-  const ok = await modal({ title: `卸载 ${list.length} 个软件`, body, extra, ok: list.length > 1 ? '一键卸载全部' : '卸载' });
+  const ok = await modal({ title: `卸载 ${list.length} 个软件`, body: warn + body, extra, ok: list.length > 1 ? '一键卸载全部' : '卸载' });
   if (!ok) return;
   const silent = isWin ? $('#silent').checked : true;
   $('#mOk').disabled = true; $('#mCancel').disabled = true;
@@ -400,7 +405,8 @@ async function uninstallFlow(list) {
       selectedApps.delete(a.id);
       apps = apps.filter((x) => x.id !== a.id);
     } else if (r.canceled) {
-      cancelCount++; st.className = 'st warn'; st.innerHTML = icon('x') + ' 已取消';    } else { failCount++; st.className = 'st err'; st.innerHTML = icon('x') + ' 失败'; }
+      cancelCount++; st.className = 'st warn'; st.innerHTML = icon('x') + ' 已取消';
+    } else { failCount++; st.className = 'st err'; st.innerHTML = icon('x') + ' 失败'; }
     $('.log', box).textContent = [...(r.log || []), r.error ? '错误：' + r.error : '', ...(r.failed || []).map((f) => `残留清理失败：${f.path}（${f.error}）`)].filter(Boolean).join('\n');
   }
   $('#mCancel').disabled = false; $('#mCancel').textContent = '完成'; $('#mOk').hidden = true;

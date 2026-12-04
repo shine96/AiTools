@@ -207,24 +207,17 @@ Start the title with one of these tags:
 
 ### Bug report
 
-```markdown
-Title: [Bug] Short description of the problem
+Use the [**bug report form**](https://github.com/shine96/AiTools/issues/new?template=bug_report.yml). It asks for everything needed to track the problem down. The form's labels are in Chinese and English.
 
-**System:** macOS 15.2 (Apple Silicon) / Windows 11 x64 / ...
-**AiTools version:** v1.0.1
-**Page:** AI Junk Cleanup / Software
+How to submit a useful report:
 
-**What happened:**
-
-**Steps to reproduce:**
-1.
-2.
-3.
-
-**What you expected:**
-
-**Screenshots or error messages:**
-```
+1. **Search first.** If someone already reported the same problem, add your details or a thumbs-up there instead of opening a new issue.
+2. **Update first.** Click **Check for Updates** at the bottom left and try again. Many problems are already fixed in the latest version.
+3. **Write a clear title**, for example `[Bug] Leftovers are not removed after uninstalling an app on Windows`, not just "It doesn't work".
+4. **Fill in the version and system.** The version is shown at the bottom left of the app, for example `macOS · v1.5.0`. Also give the OS version and chip (Intel, Apple Silicon, x64, ARM64) and how you installed AiTools (installer, portable, dmg, deb or AppImage).
+5. **Describe the steps** that make the problem happen again, what you expected, and what happened instead. Name the app, AI tool or printer model involved.
+6. **Paste error text** from the dialog or the uninstall log as text, and drag screenshots into the form.
+7. **Remove private information** first: user names, project names, file contents, serial numbers and IP addresses.
 
 ### Feature request
 

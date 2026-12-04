@@ -1,0 +1,132 @@
+name: "Bug 反馈 / Bug report"
+description: "功能出错、结果不对、崩溃或无法打开 / Something is broken or gives a wrong result"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请花一分钟看一下 / Thanks for reporting! Before you submit:
+
+        1. **先搜索已有的 Issue**，同样的问题已经有人提过的话，在那里补充信息或点 👍 即可。
+           Search [existing issues](https://github.com/shine96/AiTools/issues?q=is%3Aissue) first. If it's already reported, add your details there.
+        2. **先更新到最新版本**再试一次（左下角「检查更新」），很多问题在新版本里已经修复。
+           Try the [latest version](https://github.com/shine96/AiTools/releases/latest) first (**Check for Updates** at the bottom left).
+        3. **标题写清楚问题**，例如「[Bug] Windows 上卸载微信后残留没有清理」，不要只写「出错了」。
+           Use a title that says what went wrong.
+        4. **去掉隐私信息**：截图和路径里的用户名、项目名、文件内容、序列号、IP 地址等请先打码或替换。
+           Remove private information (user names, project names, file contents, serial numbers, IP addresses) from screenshots and paths.
+
+        版本号在应用左下角，例如 `macOS · v1.5.0`。/ The version is shown at the bottom left of the app.
+
+  - type: input
+    id: version
+    attributes:
+      label: "AiTools 版本 / Version"
+      placeholder: "v1.5.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: "系统 / Operating system"
+      options:
+        - macOS（Apple 芯片 / Apple Silicon）
+        - macOS（Intel）
+        - Windows 11
+        - Windows 10
+        - Windows（其它版本 / other）
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: os-version
+    attributes:
+      label: "系统版本和架构 / OS version and architecture"
+      description: "例如 macOS 15.2、Windows 11 24H2 x64、Ubuntu 24.04 ARM64"
+      placeholder: "Windows 11 24H2 x64"
+
+  - type: dropdown
+    id: package
+    attributes:
+      label: "安装方式 / How you installed it"
+      options:
+        - Windows 安装版（setup.exe）
+        - Windows 便携版（portable.exe）
+        - macOS dmg / zip
+        - Linux deb
+        - Linux AppImage
+        - 从源码运行 / From source
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "出问题的功能 / Where it happened"
+      multiple: true
+      options:
+        - AI 垃圾清理 / AI junk cleanup
+        - 软件管理（扫描、卸载）/ Software manager
+        - 内存清理 / Memory cleanup
+        - 硬件信息 / Hardware info
+        - 打印机（扫描、添加、驱动）/ Printers
+        - 检查更新 / 自动更新 / Updates
+        - 安装或启动 / Install or launch
+        - 其它 / Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: "发生了什么 / What happened"
+      description: "描述你看到的问题。如果和某个软件、AI 工具或打印机有关，请写出它的名称和版本（型号）。"
+      placeholder: "点「卸载」后提示……，软件仍然在列表里。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "复现步骤 / Steps to reproduce"
+      description: "按顺序写出怎样能让问题再次出现。"
+      placeholder: |
+        1. 打开「软件管理」
+        2. 勾选 ……
+        3. 点「卸载」
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: "期望的结果 / Expected result"
+      placeholder: "软件被卸载，并从列表中消失。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "报错信息 / Error message"
+      description: "弹窗里的错误文字、卸载日志等，直接粘贴文字即可（会自动按代码格式显示）。"
+      render: text
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "截图 / Screenshots"
+      description: "可以把截图直接拖进这里。请先打码隐私信息。"
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "提交前确认 / Before submitting"
+      options:
+        - label: "我搜索过已有的 Issue，没有找到相同的问题 / I searched existing issues"
+          required: true
+        - label: "我已经去掉了截图和日志中的隐私信息 / I removed private information"
+          required: true

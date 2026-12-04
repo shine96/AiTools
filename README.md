@@ -184,7 +184,7 @@ AiTools checks GitHub for a new version each time it starts. When one is found, 
 - Click **Later** to dismiss the window. A small **New version** badge then stays at the top right of the window; click it to open the update window again.
 - To check by hand, click **Check for Updates** at the bottom left.
 
-You can find every version's changes in [CHANGELOG.md](CHANGELOG.md).
+You can find every version's changes in the [changelog](CHANGELOG.en.md).
 
 ## Safety
 

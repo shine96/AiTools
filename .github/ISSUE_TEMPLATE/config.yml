@@ -4,6 +4,6 @@ contact_links:
   - name: "使用说明 / How to use"
     url: https://github.com/shine96/AiTools#readme
     about: "下载、首次打开、各功能的用法 / Download, first launch and how each feature works"
-  - name: "更新日志 / Changelog"
-    url: https://github.com/shine96/AiTools/blob/main/CHANGELOG.md
+  - name: "更新日志 / Changelog (English)"
+    url: https://github.com/shine96/AiTools/blob/main/CHANGELOG.en.md
     about: "看看问题是否已在新版本中修复 / Check whether a newer version already fixed it"

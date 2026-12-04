@@ -1,0 +1,77 @@
+# Changelog
+
+**English** · [Simplified Chinese](CHANGELOG.md) · [Japanese](CHANGELOG.ja.md)
+
+Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
+
+## 1.5.0 - 2026-12-04
+
+- New: AI junk cleanup supports agents popular in China:
+  - **DeepSeek Harness:** logs, desktop app cache and downloaded updates, crash recovery records, session history (`~/.dsh`, follows `DSH_HOME`).
+  - **ZCode (Zhipu):** logs, installed plugin cache, session database, desktop app cache (`~/.zcode`, follows `ZCODE_DATA_BASE_DIR`).
+  - **WorkBuddy (Tencent):** logs and caches (`~/.workbuddy`, overseas edition `~/.workbuddy-ai`), desktop app cache, task folders it creates on its own (`~/WorkBuddy`).
+  - **CodeBuddy (Tencent):** cache, logs and per-project storage of the IDE, including the China edition. For the CodeBuddy Code command-line tool: logs and diagnostics, shell snapshots, session history, file edit history and session images (`~/.codebuddy`, follows `CODEBUDDY_CONFIG_DIR`).
+  - **Qoder CN and Qoder CLI (Alibaba):** cache, logs and per-project storage of the China edition IDE; diagnostic logs of Qoder CLI (`~/.qoder`, follows `QODER_CONFIG_DIR`).
+  - **Lingma (Tongyi):** cache, logs and per-project storage. **iFlow CLI:** temp files and checkpoints.
+- Improved: memory cleanup marks the processes of these agents as AI-related.
+
+## 1.4.0 - 2026-12-04
+
+- New: Linux support (x64 and ARM64), as a deb package and a portable AppImage. The AppImage version updates itself in the app.
+  - Software manager: lists the apps in the app menu (deb, rpm and pacman packages, Flatpak, Snap, AppImage), uninstalls them with the matching package manager, and cleans leftovers in `~/.config`, `~/.local/share`, `~/.cache` and similar folders. Desktop environment components can't be uninstalled.
+  - Memory cleanup: shows memory use, lists processes by app, and clears the system file cache (asks for an administrator password).
+  - Hardware info: device, processor, memory modules, drives, graphics, displays, network adapters, battery and sound.
+  - Printers: scans the local network for printers and adds them through CUPS, including driverless printing.
+- New: GitHub Actions workflows **Linux Build** (builds only the Linux packages) and **Single-file Build** (Windows portable exe, a macOS universal dmg and Linux AppImage files).
+
+## 1.3.0 - 2026-12-04
+
+- New: Printers. Scans the local network for network printers using the IP address and subnet mask of your network adapter, or a range you enter (IP address and subnet mask). Shows each printer's model, address, protocols, whether it supports driverless printing, and whether it's already added.
+- New: add a network printer in one click. Printers that support driverless printing are added directly. Otherwise AiTools uses a matching driver already on the computer. If there is none, it finds and downloads one from DriverSky (Windows), shows you the file details and digital signature before running it, and adds the printer once the driver is installed.
+
+## 1.2.0 - 2026-12-04
+
+- New: Hardware info. Lists this computer's processor, memory, drives, graphics, displays, network adapters, battery, sound and more, down to models and specs (for example CPU model and core count, the model and speed of each memory module, drive interface and health, display size and resolution). Copy everything in one click.
+- Improved: the AI junk scan, project folder scan, software scan and hardware scan show percentage progress and what is being processed.
+- Docs: the English and Japanese READMEs no longer contain Chinese.
+
+## 1.1.1 - 2026-12-04
+
+- Renamed: the app is now called **AiTools**, and the GitHub repository moved to https://github.com/shine96/AiTools (the old address redirects). Package names now start with `AiTools-<version>-…`.
+- In-app updates replace the old version: the Windows installer removes the old "AI Cleaner" shortcuts, and on macOS updates from this version on rename `AI Cleaner.app` to `AiTools.app`.
+
+## 1.1.0 - 2026-12-04
+
+- New: Memory cleanup. Shows live memory use (used, cached, free, swap) and frees memory in one click. On macOS it clears the system disk cache and asks for an administrator password. On Windows it trims the memory of all processes and clears the system standby cache, which needs administrator rights.
+- New: lists the processes using memory, grouped by app, and marks AI-related ones such as MCP servers and agent CLIs, plus "possible leftover" processes still running after their tool quit. Tick them to end them in one go. System processes and AiTools itself are protected.
+
+## 1.0.5 - 2026-12-03
+
+- Fixed: on Windows, apps you installed yourself were listed as system apps. Now only system components published by Microsoft and built-in Windows apps count as system apps.
+- Fixed: on Windows, some apps showed only a GUID instead of a name. Names are now read from the app package manifest and resource files. Internal Windows components whose names can't be read are no longer listed.
+- Improved: on Windows, system apps that can be removed can now be ticked for uninstalling, with a red warning in the confirmation window. Components Windows doesn't allow removing still can't be ticked, and the reason is shown.
+- Improved: selecting all under **All** doesn't tick system apps. Switch to **System apps** to select them.
+- Improved: apps that only provide a silent uninstall command can now be uninstalled.
+
+## 1.0.4 - 2026-12-03
+
+- Fixed: on Windows, an app still showed as uninstalled after you clicked **Cancel** in its uninstaller. AiTools now waits for the uninstaller to finish and checks that the app is really gone. When you cancel, it shows **Canceled** and leaves the leftover files alone.
+- Fixed: clicking **No** in the UAC prompt, or **Cancel** in the macOS password dialog, now shows **Canceled** instead of **Failed**.
+- Fixed: the 32-bit version didn't find 64-bit apps on 64-bit Windows.
+
+## 1.0.3 - 2026-12-03
+
+- New: update check. At launch AiTools checks GitHub for the latest version and shows its changelog. You can also click **Check for Updates** at the bottom left.
+- New: after you click **Later**, a **New version** badge appears at the top right of the title bar. Click it to open the update window again.
+- New: in-app updates. **Update Now** downloads the right package for your system and chip (with progress, cancelable, SHA-256 verified), installs it and reopens the app.
+
+## 1.0.2 - 2026-12-03
+
+- New: cleaning shows a progress bar with the percentage, items processed, space freed, failed items and the current file.
+- Improved: the Windows title bar is now dark to match the app.
+- Docs: the README explains what to do when "SmartScreen can't be reached right now" appears.
+
+## 1.0.1 - 2026-12-03
+
+- First public release: AI junk cleanup, software manager (including system apps), one-click uninstall with leftover cleanup.
+- Runs on Windows x64, x86 and ARM64, and on macOS with Intel or Apple Silicon.

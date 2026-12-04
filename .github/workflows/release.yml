@@ -12,8 +12,27 @@ permissions:
   contents: write
 
 jobs:
+  # 发版前检查：三个更新日志（中文 CHANGELOG.md、英文 CHANGELOG.en.md、日文 CHANGELOG.ja.md）都要写好本版本的一节，缺一个就不编译
+  changelog:
+    name: Check changelogs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check this version in all three changelogs
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          missing=0
+          for f in CHANGELOG.md CHANGELOG.en.md CHANGELOG.ja.md; do
+            if grep -qE "^## ${ver//./\\.}( |$)" "$f"; then echo "ok: $f"; else echo "::error file=$f::$f 缺少 ## $ver 这一节"; missing=1; fi
+          done
+          exit $missing
+
   build:
     name: ${{ matrix.name }}
+    needs: changelog
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -79,18 +98,29 @@ jobs:
       - name: List files
         run: ls -lh artifacts
 
-      # 从 CHANGELOG.md 取出本版本的更新日志，放在 Release 正文最前面；
-      # <!-- downloads --> 之后是下载说明，应用内「检查更新」只显示它前面的日志
+      # 从三个更新日志中取出本版本的一节，按中文、英文、日文的顺序放在 Release 正文最前面；
+      # 应用内「检查更新」只显示 <!-- i18n --> 之前的中文日志，<!-- downloads --> 之后是下载说明
       - name: Build release notes
         shell: bash
         run: |
           ver="${GITHUB_REF_NAME#v}"
-          awk -v v="$ver" '
-            /^## / { if (found) exit; split($2, a, " "); if (a[1] == v) { found = 1; next } }
-            found { print }
-          ' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "- 本版本没有填写更新日志" > notes.md
-          { echo "## 更新日志"; echo; cat notes.md; echo; echo "<!-- downloads -->"; echo; cat .github/release-downloads.md; } > body.md
+          section() {
+            awk -v v="$ver" '
+              /^## / { if (found) exit; split($2, a, " "); if (a[1] == v) { found = 1; next } }
+              found { print }
+            ' "$1"
+          }
+          section CHANGELOG.md > notes.zh.md
+          section CHANGELOG.en.md > notes.en.md
+          section CHANGELOG.ja.md > notes.ja.md
+          [ -s notes.zh.md ] || echo "- 本版本没有填写更新日志" > notes.zh.md
+          {
+            echo "## 更新日志"; echo; cat notes.zh.md; echo
+            echo "<!-- i18n -->"; echo
+            echo "## Changelog (English)"; echo; cat notes.en.md; echo
+            echo "## 更新履歴（日本語）"; echo; cat notes.ja.md; echo
+            echo "<!-- downloads -->"; echo; cat .github/release-downloads.md
+          } > body.md
           cat body.md
 
       - name: Create release

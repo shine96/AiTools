@@ -93,8 +93,8 @@ async function check() {
     return {
       current, latest: version,
       hasUpdate: compareVer(version, current) > 0,
-      // Release 正文里 <!-- downloads --> 之后（或旧版本的「## 下载」之后）是下载说明，不属于更新日志
-      notes: String(d.body || '').split('<!-- downloads -->')[0].split(/^##\s*(?:下载|Download)\s*$/m)[0]
+      // Release 正文里 <!-- i18n --> 之后是英文和日文日志，<!-- downloads --> 之后（或旧版本的「## 下载」之后）是下载说明；界面是中文，只显示中文日志
+      notes: String(d.body || '').split('<!-- downloads -->')[0].split('<!-- i18n -->')[0].split(/^##\s*(?:下载|Download)\s*$/m)[0]
         .replace(/^##\s*更新日志\s*$/m, '').trim(),
       publishedAt: d.published_at,
       pageUrl: d.html_url,

@@ -182,7 +182,7 @@ macOS 上第一次扫描时，需要允许 AiTools 访问「本地网络」（�
 - 点「稍后」：关闭弹窗。窗口右上角会保留一个「新版本」小提示，点它可以再次打开更新窗口。
 - 想手动检查，点左下角的「检查更新」。
 
-每个版本改了什么，见 [CHANGELOG.md](CHANGELOG.md)。
+每个版本改了什么，见[更新日志](CHANGELOG.md)（[English](CHANGELOG.en.md) · [日本語](CHANGELOG.ja.md)）。
 
 ## 安全说明
 

@@ -67,6 +67,13 @@ AiTools finds these files, explains what each one is, and lets you choose what t
   - Network: chip model, speed and MAC address for Wi-Fi, Ethernet and Bluetooth. Also battery health and audio devices.
 - **Copy everything in one click**, ready to send to someone or paste into an issue.
 
+### Printers
+
+- **Find network printers on your local network.** AiTools fills in the IP address and subnet mask of your network adapter. You can also enter any IP address and subnet mask (for example `255.255.255.0` or `/24`) to scan another range, up to 4,094 addresses.
+- **Shows each printer's model**, address, protocols (IPP, RAW 9100, LPD), location, color and duplex support, and whether it is already added to this computer.
+- **Adds the printer in one click.** Printers that support driverless printing (AirPrint, IPP Everywhere, Mopria) are added without installing anything. Otherwise AiTools uses a matching driver that is already installed.
+- **Downloads a missing driver from DriverSky** (drvsky.com, a Chinese driver site; Windows drivers only). You choose the driver, and before anything runs you see the file name, size, source, SHA-256 and digital signature. After the installer finishes, AiTools adds the printer with the new driver.
+
 ## Download
 
 Get the latest version from the [**Releases page**](https://github.com/shine96/AiTools/releases/latest).
@@ -139,6 +146,15 @@ The system rebuilds its cache as needed, so freed cache fills up again over time
 2. The overview at the top summarizes the main parts. Click one to jump to its details.
 3. Click **Copy All** to copy everything as text. Click **Rescan** after changing hardware.
 
+### Add a network printer
+
+1. Choose **Printers** on the left. The adapter, IP address and subnet mask of this computer are filled in. To scan another range, type an IP address and a subnet mask.
+2. Click **Scan Printers**. The scan shows a percentage and takes a few seconds for a typical office network.
+3. Click **Add** next to a printer. You can change its name before adding it.
+4. If the computer has no driver for it, AiTools searches DriverSky and lists the drivers that match your system. Pick one, check the file details, and click **Run Installer**. You can also pick a driver that is already installed, or a generic driver, instead.
+
+On macOS, allow AiTools to use the **Local Network** the first time you scan (**System Settings → Privacy & Security → Local Network**). DriverSky mostly offers Windows drivers, so on a Mac use driverless printing or the printer maker's macOS driver.
+
 ### Updates
 
 AiTools checks GitHub for a new version each time it starts. When one is found, it shows the version number and the changelog.
@@ -155,7 +171,7 @@ You can find every version's changes in [CHANGELOG.md](CHANGELOG.md).
 - Everything goes to the Trash or Recycle Bin unless you tick **Delete permanently**.
 - The app only deletes paths from its own latest scan. It refuses your home folder, system folders and other top-level paths.
 - Files you can't rebuild, such as session history, are marked **Caution** and are never ticked for you.
-- The app collects no data. Its only network request is to GitHub, to check for a new version. Nothing about you or your files is sent.
+- The app collects no data. It contacts GitHub to check for a new version, and DriverSky only when you ask it to find a printer driver (it sends the printer model). Printer scans stay on your local network. Nothing about you or your files is sent.
 
 ## Feedback
 

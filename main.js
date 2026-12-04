@@ -119,6 +119,28 @@ ipcMain.handle('hw:scan', async () => {
 });
 ipcMain.handle('hw:copy', () => { if (lastHardware) clipboard.writeText(hardware.toText(lastHardware)); return !!lastHardware; });
 
+// ---- 网络打印机（见 src/printers.js） ----
+const printers = require('./src/printers');
+printers.setFetch((url, opts) => require('electron').net.fetch(url, opts)); // 走系统代理设置
+let printerScan = null;
+ipcMain.handle('pr:ifaces', () => printers.interfaces());
+ipcMain.handle('pr:range', (_e, { ip, mask }) => printers.parseRange(ip, mask));
+ipcMain.handle('pr:scan', async (_e, opts) => {
+  printerScan = new AbortController();
+  try { return await printers.scan(opts || {}, (p) => send('progress', { scope: 'printer', ...p }), printerScan.signal); }
+  catch (e) { return { error: e.message }; } finally { printerScan = null; }
+});
+ipcMain.handle('pr:cancelScan', () => { if (printerScan) printerScan.abort(); });
+ipcMain.handle('pr:add', async (_e, { id, driver, name }) => { try { return await printers.addPrinter(id, { driver, name }); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('pr:findDrivers', async (_e, id) => { try { return await printers.findDrivers(id); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('pr:driverChoices', async (_e, id) => { try { return await printers.driverChoices(id); } catch { return []; } });
+ipcMain.handle('pr:driverIds', async () => { try { return (await printers.installedDrivers()).map((d) => (typeof d === 'string' ? d : d.ppd)); } catch { return []; } });
+ipcMain.handle('pr:download', (_e, down) => printers.downloadDriver(down, (p) => send('progress', { scope: 'driver', ...p })));
+ipcMain.handle('pr:cancelDownload', () => printers.cancelDownload());
+ipcMain.handle('pr:install', async () => { try { return await printers.runDriverInstaller(); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('pr:driverAfter', async (_e, { id, before, infNames }) => { try { return await printers.driverAfterInstall(id, before, infNames); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('pr:openPage', (_e, url) => { if (/^https:\/\/www\.drvsky\.com\//.test(String(url))) shell.openExternal(url); });
+
 // ---- 应用内更新（见 src/updater.js） ----
 const updater = require('./src/updater');
 ipcMain.handle('update:check', () => updater.check());

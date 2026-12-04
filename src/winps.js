@@ -25,4 +25,30 @@ function ps(script, timeout = 120000) {
 const psq = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const parseJson = (s) => { try { const v = JSON.parse(s.trim() || '[]'); return Array.isArray(v) ? v : [v]; } catch { return []; } };
 
-module.exports = { POWERSHELL, ps, psq, parseJson };
+
+// 以管理员身份运行脚本（弹出 UAC）。脚本最后输出一个哈希表作为结果，通过临时文件传回。
+// 返回：脚本的结果对象（自动加上 ok: true）、{ canceled: true } 或 { error }
+async function psElevated(script, timeout = 600000) {
+  const os = require('os');
+  const crypto = require('crypto');
+  const out = path.join(os.tmpdir(), 'aitools-ps-' + crypto.randomBytes(6).toString('hex') + '.json');
+  const inner = `[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference='SilentlyContinue'
+$res = try { $o = & { ${script} }; $h = @($o | Where-Object { $_ -is [hashtable] })[-1]; if (-not $h) { $h = @{} }; $h['ok'] = $true; $h } catch { @{ error = $_.Exception.Message } }
+$res | ConvertTo-Json -Depth 5 -Compress | Set-Content -LiteralPath ${psq(out)} -Encoding UTF8`;
+  const enc = Buffer.from(inner, 'utf16le').toString('base64');
+  const r = await ps(`
+$argv = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-EncodedCommand','${enc}')
+try { $p = Start-Process -FilePath ${psq(POWERSHELL)} -ArgumentList $argv -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ErrorAction Stop; 'done' } catch {
+  $e = $_.Exception; $c = $false
+  while ($e) { if ($e.NativeErrorCode -eq 1223 -or $e.HResult -eq -2147023673) { $c = $true }; $e = $e.InnerException }
+  if ($c) { 'canceled' } else { 'error:' + $_.Exception.Message } }`, timeout);
+  const line = r.stdout.trim().split(/\r?\n/).pop() || '';
+  try {
+    if (line === 'canceled') return { canceled: true };
+    if (line.startsWith('error:')) return { error: line.slice(6) };
+    const txt = fs.readFileSync(out, 'utf8').replace(/^﻿/, '');
+    return JSON.parse(txt);
+  } catch { return { error: (r.stderr || '').trim() || '管理员命令没有返回结果' }; } finally { try { fs.unlinkSync(out); } catch {} }
+}
+
+module.exports = { POWERSHELL, ps, psq, parseJson, psElevated };

@@ -246,3 +246,30 @@ body.overlay-titlebar .upd-pill { right: 150px; } /* 让出 Windows 右上角的
 .hw-props .v { word-break: break-word; font-variant-numeric: tabular-nums; }
 #busyBar { transition: width .15s linear; }
 .busy { background: rgba(15,17,21,.94); }
+
+/* 打印机 */
+.pr-form { display: flex; gap: 12px; align-items: flex-end; padding: 0 28px 8px; flex-wrap: wrap; }
+.pr-f { display: flex; flex-direction: column; gap: 5px; color: var(--dim); font-size: 12px; }
+.pr-f select { min-width: 230px; }
+.pr-f input { width: 170px; font-variant-numeric: tabular-nums; user-select: text; }
+.pr-f input.bad { border-color: var(--danger); }
+.pr-range { padding: 0 28px 12px; color: var(--dim); font-size: 12px; min-height: 16px; }
+.pr-range.err { color: var(--danger); }
+.pr-card { display: grid; grid-template-columns: 44px 1fr auto; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+.pr-card > .i { width: 30px; height: 30px; stroke-width: 1.4; color: var(--accent2); margin: 0 auto; }
+.pr-card .n { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pr-card .m { color: var(--dim); font-size: 12px; margin-top: 4px; display: flex; gap: 14px; flex-wrap: wrap; user-select: text; }
+.pr-card .m b { color: #c3c9d5; font-weight: 500; }
+.pr-card .act { display: flex; gap: 8px; align-items: center; }
+.pr-drv { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+.pr-drv .h { padding: 8px 12px; background: var(--panel2); display: flex; gap: 8px; align-items: center; }
+.pr-drv .h .link { margin-left: auto; font-size: 12px; }
+.pr-drv label { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 12.5px; cursor: pointer; }
+.pr-drv label.unfit { opacity: .55; }
+.pr-drv label span.os { color: var(--dim); font-size: 12px; }
+.kv { display: grid; grid-template-columns: 90px 1fr; gap: 6px 12px; font-size: 12.5px; margin-bottom: 12px; user-select: text; }
+.kv span { color: var(--dim); }
+.kv b { font-weight: 500; word-break: break-all; }
+.kv b.ok { color: var(--ok); } .kv b.warn { color: var(--warn); } .kv b.err { color: var(--danger); }
+.pr-pick { width: 100%; margin-top: 6px; }
+.pr-note { color: var(--dim); font-size: 12px; line-height: 1.7; margin: 6px 0 12px; }

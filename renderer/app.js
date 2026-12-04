@@ -69,6 +69,7 @@ $$('.nav').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.tab === 'apps' && !apps.length) scanApps();
   if (b.dataset.tab === 'mem') memEnter();
   if (b.dataset.tab === 'hw' && !hwCats) scanHardware();
+  if (b.dataset.tab === 'pr') prEnter();
 }));
 
 let ENV = { platform: 'darwin' };
@@ -93,6 +94,8 @@ api.onProgress((p) => {
   if ($('#busy').hidden) return;
   if (p.scope === 'junk' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: p.total - p.done <= 6 ? 99 : (100 * (p.done + 1)) / p.total, text: `正在扫描 AI 工具目录 ${p.done}/${p.total}`, current: p.current });
   else if (p.scope === 'hw' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: (100 * Math.min(p.total, p.done + 1)) / p.total, text: `正在读取硬件信息 ${p.done}/${p.total}` });
+  else if (p.scope === 'driver') busyProgress({ pct: p.total ? (100 * p.received) / p.total : 0, next: p.total ? Math.min(100, (100 * p.received) / p.total + 2) : 50,
+    text: `正在从驱动天空下载驱动 ${fmt(p.received)}${p.total ? ' / ' + fmt(p.total) : ''}` });
   else if (p.pct != null) busyProgress(p);
 });
 
@@ -692,6 +695,203 @@ $('#hwSummary').addEventListener('click', (e) => {
 });
 $('#btnHwScan').onclick = scanHardware;
 $('#btnHwCopy').onclick = async () => { if (await api.copyHardware()) toast('已复制硬件信息，可以直接粘贴'); };
+
+// ================= 打印机 =================
+let prIfaces = null, prPrinters = [], prScanned = false, prLastPage = null;
+const isIpv4 = (s) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split('.').every((x) => +x <= 255);
+
+async function prEnter() {
+  if (prIfaces) return;
+  prIfaces = await api.prIfaces();
+  $('#prIface').innerHTML = prIfaces.map((f, i) => `<option value="${i}">${esc(f.name)} · ${esc(f.address)}/${f.prefix}</option>`).join('')
+    + '<option value="custom">自定义网段</option>';
+  if (prIfaces.length) { $('#prIp').value = prIfaces[0].address; $('#prMask').value = prIfaces[0].netmask; } else $('#prIface').value = 'custom';
+  prRangeInfo();
+}
+$('#prIface').onchange = () => {
+  const f = prIfaces[$('#prIface').value];
+  if (f) { $('#prIp').value = f.address; $('#prMask').value = f.netmask; } else $('#prIp').focus();
+  prRangeInfo();
+};
+let prRangeSeq = 0;
+async function prRangeInfo() {
+  const ip = $('#prIp').value.trim(), mask = $('#prMask').value.trim();
+  const seq = ++prRangeSeq;
+  const r = ip && mask ? await api.prRange(ip, mask) : null;
+  if (seq !== prRangeSeq) return null;
+  $('#prIp').classList.toggle('bad', !!ip && !isIpv4(ip));
+  $('#prMask').classList.toggle('bad', !!(r && r.error && /掩码/.test(r.error)));
+  const el = $('#prRange');
+  el.classList.toggle('err', !!(r && (r.error || r.tooLarge)));
+  if (!r) el.textContent = '';
+  else if (r.error) el.textContent = r.error;
+  else el.textContent = `扫描范围 ${r.first} – ${r.last}（${r.network}/${r.prefix}，共 ${r.hosts} 个地址）` + (r.tooLarge ? '，地址太多，请缩小网段' : '');
+  return r;
+}
+['#prIp', '#prMask'].forEach((s) => $(s).addEventListener('input', () => {
+  const ip = $('#prIp').value.trim(), mask = $('#prMask').value.trim();
+  const i = (prIfaces || []).findIndex((f) => f.address === ip && f.netmask === mask);
+  $('#prIface').value = i >= 0 ? String(i) : 'custom';
+  prRangeInfo();
+}));
+['#prIp', '#prMask'].forEach((s) => $(s).addEventListener('keydown', (e) => { if (e.key === 'Enter') scanPrinters(); }));
+$('#btnPrScan').onclick = () => scanPrinters();
+
+async function scanPrinters() {
+  const r = await prRangeInfo();
+  if (!r || r.error || r.tooLarge) { toast(r ? (r.error || '网段太大，请缩小子网掩码') : '请输入 IP 地址和子网掩码'); return; }
+  busy(true, `正在扫描 ${r.first} – ${r.last}…`);
+  busyProgress({ pct: 0, next: 3 });
+  let res;
+  try { res = await api.prScan($('#prIp').value.trim(), $('#prMask').value.trim()); } catch (e) { res = { error: e.message }; }
+  busy(false);
+  if (res.error) {
+    if (res.permission) await modal({ title: '需要「本地网络」权限', body: `<div class="pr-note">${esc(res.error)}</div>`, ok: '', cancel: '好的' });
+    else toast(res.error, 5000);
+    return;
+  }
+  prPrinters = res.printers || []; prScanned = true;
+  renderPrinters();
+  toast(prPrinters.length ? `找到 ${prPrinters.length} 台打印机` : '这个网段里没有找到打印机');
+}
+
+function renderPrinters() {
+  $('#prEmpty').hidden = prPrinters.length > 0;
+  if (!prPrinters.length && prScanned) $('#prEmpty').lastElementChild.textContent = '没有找到打印机。请确认打印机已开机并和这台电脑在同一网段，或者换一个网段再试';
+  const proto = (p) => [p.ports.includes(631) && 'IPP', p.ports.includes(9100) && 'RAW 9100', p.ports.includes(515) && 'LPD'].filter(Boolean).join(' / ');
+  $('#prList').innerHTML = prPrinters.map((p) => `
+    <div class="pr-card" data-id="${esc(p.id)}">
+      ${icon('printer')}
+      <div>
+        <div class="n">${esc(p.name)}
+          ${p.driverless ? '<span class="badge safe">支持免驱</span>' : ''}
+          ${p.installed ? `<span class="badge sys">已添加：${esc(p.installed)}</span>` : ''}
+          ${p.color === true ? '<span class="badge src">彩色</span>' : p.color === false ? '<span class="badge sys">黑白</span>' : ''}
+          ${p.duplex ? '<span class="badge sys">双面</span>' : ''}
+        </div>
+        <div class="m"><span>IP <b>${esc(p.ip)}</b></span><span>协议 <b>${esc(proto(p))}</b></span>
+          ${p.location ? `<span>位置 <b>${esc(p.location)}</b></span>` : ''}${p.pdl ? `<span>语言 <b>${esc(p.pdl)}</b></span>` : ''}</div>
+      </div>
+      <div class="act"><button class="btn ${p.installed ? 'ghost' : 'primary'} sm" data-add>${p.installed ? '再次添加' : '添加'}</button></div>
+    </div>`).join('');
+}
+$('#prList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-add]'); if (!b) return;
+  const p = prPrinters.find((x) => x.id === b.closest('.pr-card').dataset.id);
+  if (p) addPrinterFlow(p);
+});
+
+async function prFinish(p, r) {
+  if (r.ok) {
+    p.installed = r.name; renderPrinters();
+    await modal({ title: '打印机已添加', ok: '', cancel: '好的', body: `<div class="kv"><span>打印机</span><b>${esc(r.name)}</b><span>地址</span><b>${esc(p.ip)}</b><span>方式</span><b>${esc(r.method || '')}</b></div>
+      <div class="pr-note">现在可以在任意程序的打印对话框中选择这台打印机。</div>` });
+    return true;
+  }
+  if (r.canceled) { toast('已取消'); return true; }
+  if (r.error) { await modal({ title: '添加打印机失败', ok: '', cancel: '关闭', body: `<div class="log" style="padding:0">${esc(r.error)}</div>` }); return true; }
+  return false;
+}
+
+async function addPrinterFlow(p) {
+  const ok = await modal({ title: `添加打印机 ${p.name}`, okClass: 'primary', ok: '添加',
+    body: `<div class="kv"><span>名称</span><b><input id="prName" class="search" style="width:100%" value="${esc(p.name)}" spellcheck="false"></b>
+      <span>地址</span><b>${esc(p.ip)}</b><span>添加方式</span><b>${p.driverless ? '优先使用免驱方式（无需安装驱动）' : '使用匹配的驱动；电脑上没有时从驱动天空下载'}</b></div>
+      ${p.installed ? `<div class="pr-note">这台打印机已经以「${esc(p.installed)}」添加过，再次添加会创建一个新的打印机。</div>` : ''}` });
+  const name = ok ? ($('#prName').value.trim() || p.name) : null;
+  closeModal();
+  if (!ok) return;
+  busy(true, '正在添加打印机…');
+  const r = await api.prAdd(p.id, 'auto', name);
+  busy(false);
+  if (await prFinish(p, r)) return;
+  if (r.needDriver) await driverFlow(p, name, r.reason);
+}
+
+// 缺少驱动：从驱动天空查找 → 用户确认 → 下载 → 再确认 → 运行安装 → 用新驱动添加；或改用已安装的驱动
+async function driverFlow(p, name, reason) {
+  busy(true, '正在驱动天空查找这台打印机的驱动…');
+  const [found, choices] = await Promise.all([api.prFindDrivers(p.id), api.prDriverChoices(p.id)]);
+  busy(false);
+  const results = (found && found.results) || [];
+  const anyFit = results.some((d) => d.entries.some((e) => e.fit > 0));
+  let first = true;
+  const drvHtml = results.map((d, i) => `
+    <div class="pr-drv"><div class="h"><b>${esc(d.title)}</b><span class="os">${esc(d.size || '')}</span><button class="link" data-page="${esc(d.url)}">打开驱动页</button></div>
+      ${d.entries.map((e, k) => {
+        const checked = first && e.fit > 0 ? (first = false, 'checked') : '';
+        return `<label class="${e.fit > 0 ? '' : 'unfit'}"><input type="radio" name="drv" value="${i}:${k}" ${checked}><span>${esc(e.file)}</span><span class="os">${esc(e.os || '')}</span></label>`;
+      }).join('')}</div>`).join('');
+  const pickHtml = choices.length ? `<div style="margin-top:14px"><label class="check"><input type="radio" name="drv" value="local" ${anyFit ? '' : 'checked'}>改用电脑上已安装的驱动</label>
+      <select id="prPick" class="select pr-pick">${choices.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.generic ? '（通用驱动）' : ''}</option>`).join('')}</select></div>` : '';
+  const body = `<div class="pr-note">${esc(reason)}。${results.length
+      ? (ENV.platform === 'win32' ? '下面是在驱动天空（www.drvsky.com）找到的驱动，选择一个下载安装：' : '驱动天空主要提供 Windows 驱动，下面的驱动大多不适用于 macOS；建议改用已安装的通用驱动，或到打印机厂商官网下载 macOS 驱动。')
+      : (found && found.error ? esc(found.error) : '在驱动天空没有找到这个型号的驱动。')}</div>${drvHtml}${pickHtml}`;
+  if (!results.length && !choices.length) { await modal({ title: '没有找到驱动', body, ok: '', cancel: '关闭' }); return; }
+  $('#mBody').onclick = (e) => { const b = e.target.closest('[data-page]'); if (b) api.prOpenPage(b.dataset.page); };
+  if ($('#prPick')) $('#prPick').onchange = () => { $('input[name=drv][value=local]').checked = true; };
+  const ok = await modal({ title: `为 ${p.name} 选择驱动`, body, okClass: 'primary', ok: '继续' });
+  const sel = ok ? ($$('input[name=drv]').find((x) => x.checked) || {}).value : null;
+  const local = $('#prPick') ? $('#prPick').value : null;
+  $('#mBody').onclick = null;
+  closeModal();
+  if (!ok || !sel) { if (ok) toast('请选择一个驱动'); return; }
+  if (sel === 'local') {
+    busy(true, '正在添加打印机…');
+    const r = await api.prAdd(p.id, local, name);
+    busy(false);
+    if (!(await prFinish(p, r))) toast('添加失败');
+    return;
+  }
+  const [i, k] = sel.split(':').map(Number);
+  const page = results[i], entry = page.entries[k];
+  prLastPage = page.url;
+  const before = await api.prDriverIds();
+  busy(true, '正在从驱动天空获取下载地址…');
+  busyProgress({ pct: 0, next: 5 });
+  const dl = await api.prDownload(entry.down);
+  busy(false);
+  if (dl.canceled) return;
+  if (dl.error) { await modal({ title: '下载驱动失败', ok: '', cancel: '关闭', body: `<div class="pr-note">${esc(dl.error)}</div><button class="btn ghost sm" id="prOpenPg">在浏览器中打开驱动页</button>` });
+    return; }
+  const sigOk = dl.signStatus === 'Valid';
+  const sigTxt = dl.signStatus == null ? '' : sigOk ? `有效（${dl.signer || '未知签名者'}）` : dl.signStatus === 'NotSigned' ? '没有数字签名' : `无效（${dl.signStatus}）`;
+  const run = await modal({ title: '运行驱动安装程序？', okClass: sigOk || dl.signStatus == null ? 'primary' : 'danger', ok: '运行安装程序',
+    body: `<div class="kv"><span>驱动</span><b>${esc(page.title)}</b><span>文件</span><b>${esc(dl.name)}</b><span>大小</span><b>${fmt(dl.size)}</b>
+      <span>来源</span><b>${esc(dl.source)}（驱动天空）</b>${sigTxt ? `<span>数字签名</span><b class="${sigOk ? 'ok' : 'err'}">${esc(sigTxt)}</b>` : ''}<span>SHA-256</span><b style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px">${esc(dl.sha256)}</b></div>
+      <div class="pr-note">${sigOk || dl.signStatus == null ? '' : '<b style="color:var(--danger)">这个安装包没有有效的数字签名，请确认来源可信后再运行。</b><br>'}安装程序可能会请求管理员权限。${/\.zip$/i.test(dl.name) ? '压缩包会被解压，其中的打印机驱动会加入系统驱动库。' : '请在安装向导中完成驱动安装（如果向导要求连接打印机，可以选择只安装驱动），完成后 AiTools 会继续添加打印机。'}</div>` });
+  closeModal();
+  if (!run) return;
+  busy(true, /\.zip$/i.test(dl.name) ? '正在安装驱动…' : '请在驱动安装向导中完成安装…');
+  const ins = await api.prInstall();
+  if (ins.canceled || ins.error) { busy(false); if (ins.error) toast('安装程序运行失败：' + ins.error, 6000); else toast('已取消'); return; }
+  busyProgress({ pct: 80, next: 95, text: '正在查找新安装的驱动…' });
+  const after = await api.prDriverAfter(p.id, before, ins.infNames || []);
+  if (after.driver) {
+    busyProgress({ pct: 90, next: 99, text: `正在使用「${after.driverName || after.driver}」添加打印机…` });
+    const r = await api.prAdd(p.id, after.driver, name);
+    busy(false);
+    if (await prFinish(p, r)) return;
+  }
+  busy(false);
+  // 没能自动识别：让用户从驱动列表里选
+  const list = await api.prDriverChoices(p.id);
+  const fresh = new Set(after.fresh || []);
+  const all = [...list.filter((c) => fresh.has(c.id)), ...list.filter((c) => !fresh.has(c.id))];
+  if (!all.length) { await modal({ title: '没有找到新安装的驱动', ok: '', cancel: '关闭', body: '<div class="pr-note">安装程序结束了，但没有找到匹配这台打印机的驱动。如果安装向导还没有完成，请完成后重新点击「添加」。</div>' }); return; }
+  const ok2 = await modal({ title: '选择要使用的驱动', okClass: 'primary', ok: '添加打印机',
+    body: `<div class="pr-note">没能自动确定新安装的驱动名称，请选择这台打印机使用的驱动：</div><select id="prPick" class="select pr-pick">${all.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${fresh.has(c.id) ? '（新安装）' : ''}</option>`).join('')}</select>` });
+  const drv = ok2 ? $('#prPick').value : null;
+  closeModal();
+  if (!drv) return;
+  busy(true, '正在添加打印机…');
+  const r = await api.prAdd(p.id, drv, name);
+  busy(false);
+  if (!(await prFinish(p, r))) toast('添加失败');
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'prOpenPg' && prLastPage) api.prOpenPage(prLastPage);
+});
 
 // ================= 检查更新 =================
 let updateInfo = null;

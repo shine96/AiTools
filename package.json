@@ -1,7 +1,7 @@
 {
   "name": "aitools",
   "productName": "AiTools",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "清理 AI Agent 工具产生的无用文件，扫描并一键卸载已安装软件（macOS / Windows / Linux）",
   "main": "main.js",
   "scripts": {
@@ -30,7 +30,12 @@
       "artifactName": "AiTools-${version}-mac-${arch}.${ext}",
       "extendInfo": {
         "NSLocalNetworkUsageDescription": "AiTools scans your local network to find and add network printers.",
-        "NSBonjourServices": ["_ipp._tcp", "_ipps._tcp", "_pdl-datastream._tcp", "_printer._tcp"]
+        "NSBonjourServices": [
+          "_ipp._tcp",
+          "_ipps._tcp",
+          "_pdl-datastream._tcp",
+          "_printer._tcp"
+        ]
       }
     },
     "linux": {
@@ -52,7 +57,10 @@
       }
     },
     "deb": {
-      "recommends": ["pkexec | policykit-1", "cups-client"],
+      "recommends": [
+        "pkexec | policykit-1",
+        "cups-client"
+      ],
       "artifactName": "AiTools-${version}-linux-${arch}.${ext}"
     },
     "appImage": {

@@ -4,6 +4,14 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.5.1 - 2026-12-04
+
+- Fixed: after you clicked **Update Now**, the app quit and installed silently in the background with no progress shown ([#1](https://github.com/shine96/AiTools/issues/1)).
+  - macOS, Windows portable and Linux AppImage: the new version is unpacked or copied before the app quits, with progress in the update window. After quitting, only the file swap is left and the new version opens right away.
+  - Windows installer: the installer shows its progress window, then closes and opens the new version on its own, without asking you to click **Finish**.
+  - The new version says "Updated to vX" when it opens. If the update didn't go through, it tells you why and offers a manual download.
+  - Note: updating from 1.5.0 or earlier to 1.5.1 is still installed by the old version, so this one update still shows no install progress. Updates from 1.5.1 on show it.
+
 ## 1.5.0 - 2026-12-04
 
 - New: AI junk cleanup supports agents popular in China:

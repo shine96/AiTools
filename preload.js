@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   memKill: (ids) => ipcRenderer.invoke('mem:kill', ids),
   memRelease: () => ipcRenderer.invoke('mem:release'),
   memIcon: (p) => ipcRenderer.invoke('mem:icon', p),
+  scanHardware: () => ipcRenderer.invoke('hw:scan'),
+  copyHardware: () => ipcRenderer.invoke('hw:copy'),
   reveal: (p) => ipcRenderer.invoke('reveal', p),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   openUpdateUrl: (url) => ipcRenderer.invoke('update:open', url),

@@ -77,13 +77,20 @@ async function brewCasks() {
   return map;
 }
 
-async function scanApps() {
+// onProgress({ pct, next, text })：pct 当前进度，next 下一阶段完成时的进度（界面在等待时缓慢推进）
+async function scanApps(onProgress = () => {}) {
   const paths = [];
+  onProgress({ pct: 0, next: 10, text: '正在查找应用…' });
   for (const { dir, depth } of APP_DIRS) await findApps(dir, depth, paths);
   const uniq = [...new Set(paths)];
+  onProgress({ pct: 10, next: 25, text: `找到 ${uniq.length} 个应用，正在读取来源信息…` });
   const [flags, casks] = await Promise.all([readFlags(uniq), brewCasks()]);
+  let done = 0;
+  onProgress({ pct: 25, text: '正在读取应用信息…' });
   const apps = await Promise.all(uniq.map(async (p) => {
     const info = await readPlist(p);
+    done++;
+    if (done % 4 === 0 || done === uniq.length) onProgress({ pct: 25 + (75 * done) / uniq.length, text: `正在读取应用信息 ${done}/${uniq.length}`, current: path.basename(p) });
     const isSystemPath = p.startsWith('/System/');
     const restricted = (flags[p] || '').includes('restricted');
     const mas = await exists(path.join(p, 'Contents', '_MASReceipt'));

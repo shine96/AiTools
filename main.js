@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, nativeTheme, screen, clipboard } = require('electron');
 const path = require('path');
 const junk = require('./src/junk');
 const appsImpl = process.platform === 'win32' ? require('./src/apps-win') : require('./src/apps-mac');
@@ -53,7 +53,7 @@ ipcMain.handle('junk:delete', async (_e, { paths, permanent }) => {
 
 // ---- 软件管理 ----
 ipcMain.handle('apps:scan', async () => {
-  lastApps = await appsImpl.scanApps();
+  lastApps = await appsImpl.scanApps((p) => send('progress', { scope: 'apps', ...p }));
   return lastApps;
 });
 ipcMain.handle('apps:sizes', async (_e, ids) => {
@@ -109,6 +109,15 @@ ipcMain.handle('mem:icon', async (_e, p) => {
     return img.isEmpty() ? null : img.toDataURL();
   } catch { return null; }
 });
+
+// ---- 硬件信息（见 src/hardware.js） ----
+const hardware = require('./src/hardware');
+let lastHardware = null;
+ipcMain.handle('hw:scan', async () => {
+  lastHardware = await hardware.collect((p) => send('progress', { scope: 'hw', ...p }), screen.getAllDisplays());
+  return lastHardware;
+});
+ipcMain.handle('hw:copy', () => { if (lastHardware) clipboard.writeText(hardware.toText(lastHardware)); return !!lastHardware; });
 
 // ---- 应用内更新（见 src/updater.js） ----
 const updater = require('./src/updater');

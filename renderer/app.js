@@ -17,7 +17,35 @@ function toast(msg, ms = 3000) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms);
 }
-function busy(on, text) { $('#busy').hidden = !on; if (text) $('#busyText').textContent = text; }
+// 加载遮罩。收到进度后显示百分比：pct 是已确认的进度；next 是下一阶段完成时的进度，
+// 等待期间（拿不到细分进度时）百分比会向 next 缓慢推进，但不会到达它
+const busyState = { shown: 0, pct: 0, next: 0, timer: null };
+function busy(on, text) {
+  $('#busy').hidden = !on;
+  if (text) $('#busyText').textContent = text;
+  $('#busyCur').textContent = '';
+  if (on) { $('#busyPctWrap').hidden = true; Object.assign(busyState, { shown: 0, pct: 0, next: 0 }); renderBusyPct(); }
+  clearInterval(busyState.timer); busyState.timer = null;
+}
+function renderBusyPct() {
+  const v = Math.max(0, Math.min(100, busyState.shown));
+  $('#busyPct').textContent = Math.floor(v);
+  $('#busyBar').style.width = v + '%';
+}
+function busyProgress({ pct, next, text, current }) {
+  if ($('#busy').hidden) return;
+  $('#busyPctWrap').hidden = false;
+  busyState.pct = Math.max(busyState.pct, pct);
+  busyState.next = Math.max(busyState.pct, next || busyState.pct);
+  busyState.shown = Math.max(busyState.shown, busyState.pct);
+  if (text) $('#busyText').textContent = text;
+  if (current !== undefined) $('#busyCur').textContent = current ? '‎' + shortPath(current) : '';
+  renderBusyPct();
+  if (!busyState.timer) busyState.timer = setInterval(() => {
+    const cap = busyState.next - 0.5;
+    if (busyState.shown < cap) { busyState.shown += (cap - busyState.shown) * 0.04; renderBusyPct(); }
+  }, 150);
+}
 
 // 通用弹窗：返回 Promise<boolean>
 function modal({ title, body, ok = '确定', okClass = 'danger', extra = '', cancel = '取消' }) {
@@ -40,6 +68,7 @@ $$('.nav').forEach((b) => b.addEventListener('click', () => {
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   if (b.dataset.tab === 'apps' && !apps.length) scanApps();
   if (b.dataset.tab === 'mem') memEnter();
+  if (b.dataset.tab === 'hw' && !hwCats) scanHardware();
 }));
 
 let ENV = { platform: 'darwin' };
@@ -62,8 +91,9 @@ api.onProgress((p) => {
   if (p.scope === 'junk-del') { progressUpdate(p); return; }
   if (p.scope === 'update') return;
   if ($('#busy').hidden) return;
-  if (p.total) $('#busyText').textContent = `${p.done}/${p.total}  ${p.current ? shortPath(p.current) : ''}`;
-  else if (p.current) $('#busyText').textContent = '扫描中… ' + shortPath(p.current);
+  if (p.scope === 'junk' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: p.total - p.done <= 6 ? 99 : (100 * (p.done + 1)) / p.total, text: `正在扫描 AI 工具目录 ${p.done}/${p.total}`, current: p.current });
+  else if (p.scope === 'hw' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: (100 * Math.min(p.total, p.done + 1)) / p.total, text: `正在读取硬件信息 ${p.done}/${p.total}` });
+  else if (p.pct != null) busyProgress(p);
 });
 
 // ================= AI 垃圾清理 =================
@@ -71,6 +101,7 @@ let junkGroups = [];
 
 async function scanJunk() {
   busy(true, '正在扫描 AI 工具目录…');
+  busyProgress({ pct: 0, next: 5 });
   try {
     const keepDays = Math.max(0, parseInt($('#keepDays').value, 10) || 0);
     const res = await api.scanJunk({ keepDays });
@@ -86,6 +117,7 @@ async function scanProject() {
   const dir = await api.pickProject();
   if (!dir) return;
   busy(true, '正在扫描项目目录…');
+  busyProgress({ pct: 0, next: 10 });
   try {
     const res = await api.scanProject(dir);
     junkGroups = [...junkGroups.filter((g) => !res.some((r) => r.id === g.id)), ...res];
@@ -260,6 +292,7 @@ const iconCache = new Map();
 
 async function scanApps() {
   busy(true, '正在扫描已安装的软件…');
+  busyProgress({ pct: 0, next: 10 });
   try {
     apps = await api.scanApps();
     selectedApps.clear();
@@ -610,6 +643,55 @@ $('#btnMemRelease').onclick = async () => {
     <div style="color:var(--dim);line-height:1.7;margin-bottom:14px">${esc(r.note || '')}。${r.freed < 64 * 1024 * 1024 ? '当前可释放的缓存很少，说明内存状态已经很好。' : ''}系统会根据需要重新建立缓存，这是正常现象。想长期降低占用，可以在下方结束不需要的程序或残留的 AI 后台进程。</div>`;
   await modal({ title: '内存释放完成', body, ok: '', cancel: '好的' });
 };
+
+// ================= 硬件信息 =================
+let hwCats = null;
+const HW_ICON = { system: 'laptop', cpu: 'cpu', memory: 'ram', gpu: 'gpu', display: 'monitor', disk: 'disk', network: 'net', battery: 'battery', audio: 'audio' };
+
+async function scanHardware() {
+  busy(true, '正在读取硬件信息…');
+  busyProgress({ pct: 0, next: 8 });
+  try {
+    hwCats = await api.scanHardware();
+    renderHardware();
+  } catch (e) { toast('读取硬件信息失败：' + e.message, 5000); }
+  busy(false);
+}
+
+function renderHardware() {
+  const cats = hwCats || [];
+  $('#hwEmpty').hidden = cats.length > 0;
+  $('#btnHwCopy').disabled = !cats.length;
+  const cat = (id) => cats.find((c) => c.id === id);
+  const first = (id) => (cat(id) && cat(id).items[0]) || null;
+  const tiles = [
+    ['system', '设备', first('system') && [first('system').title, first('system').subtitle].filter(Boolean).join(' ')],
+    ['cpu', '处理器', first('cpu') && first('cpu').title],
+    ['memory', '内存', first('memory') && first('memory').title],
+    ['gpu', '显卡', cat('gpu') && cat('gpu').items.map((x) => x.title).join(' + ')],
+    ['disk', '硬盘', cat('disk') && cat('disk').items.map((x) => `${x.title} ${x.subtitle || ''}`.trim()).join(' + ')],
+    ['display', '显示器', cat('display') && cat('display').items.map((x) => x.title).join(' + ')],
+  ].filter((t) => t[2]);
+  $('#hwSummary').hidden = !tiles.length;
+  $('#hwSummary').innerHTML = tiles.map(([id, label, v]) =>
+    `<div class="hw-sum" data-go="${id}">${icon(HW_ICON[id])}<div><span>${label}</span><b title="${esc(v)}">${esc(v)}</b></div></div>`).join('');
+  $('#hwList').innerHTML = cats.map((c) => `
+    <div class="hw-cat" id="hw-${c.id}">
+      <h3>${icon(HW_ICON[c.id] || 'chip')}${esc(c.title)} <i>${c.items.length > 1 ? c.items.length + ' 项' : ''}</i></h3>
+      ${c.items.map((it) => `
+        <div class="hw-item">
+          <div class="h"><b>${esc(it.title)}</b>${it.subtitle ? `<span>${esc(it.subtitle)}</span>` : ''}</div>
+          ${it.props.length ? `<div class="hw-props">${it.props.map(([k, v]) => `<div><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}</div>` : ''}
+        </div>`).join('')}
+    </div>`).join('');
+}
+
+$('#hwSummary').addEventListener('click', (e) => {
+  const t = e.target.closest('.hw-sum'); if (!t) return;
+  const el = $('#hw-' + t.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('#btnHwScan').onclick = scanHardware;
+$('#btnHwCopy').onclick = async () => { if (await api.copyHardware()) toast('已复制硬件信息，可以直接粘贴'); };
 
 // ================= 检查更新 =================
 let updateInfo = null;

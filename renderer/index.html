@@ -21,6 +21,17 @@
       <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></symbol>
       <symbol id="i-mem" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
+      <symbol id="i-chip" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M7 8h4M7 11h7"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+      <symbol id="i-ram" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="9" rx="1"/><path d="M6 10v3M10 10v3M14 10v3M18 10v3M5 16v2M19 16v2"/></symbol>
+      <symbol id="i-gpu" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="11" rx="1.5"/><circle cx="15" cy="11.5" r="3"/><path d="M6 9.5h4M6 13h4M5 17v2"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></symbol>
+      <symbol id="i-disk" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 14h18"/><circle cx="17" cy="16.5" r=".6" fill="currentColor"/></symbol>
+      <symbol id="i-net" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0"/><path d="M5.5 12.5a9.5 9.5 0 0 1 13 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r=".8" fill="currentColor"/></symbol>
+      <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M21.5 10.5v3"/><path d="M6 10.5v3M9 10.5v3"/></symbol>
+      <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+      <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10" rx="1.2"/><path d="M2.5 18.5h19"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></symbol>
     </defs>
   </svg>
@@ -31,6 +42,7 @@
       <button class="nav active" data-tab="junk"><svg class="i"><use href="#i-clean"/></svg> AI 垃圾清理</button>
       <button class="nav" data-tab="apps"><svg class="i"><use href="#i-apps"/></svg> 软件管理</button>
       <button class="nav" data-tab="mem"><svg class="i"><use href="#i-mem"/></svg> 内存清理</button>
+      <button class="nav" data-tab="hw"><svg class="i"><use href="#i-chip"/></svg> 硬件信息</button>
     </nav>
     <div class="side-foot"><span id="envInfo"></span><button id="btnUpdate" class="link upd-link">检查更新</button></div>
   </aside>
@@ -154,6 +166,26 @@
         <div class="actions"><button id="btnMemKill" class="btn danger" disabled>结束选中进程</button></div>
       </footer>
     </section>
+
+    <!-- ============ 硬件信息 ============ -->
+    <section id="tab-hw" class="tab">
+      <header class="top">
+        <div>
+          <h1>硬件信息</h1>
+          <p class="sub">这台电脑的处理器、内存、硬盘、显卡、显示器、网卡等硬件的具体型号和参数</p>
+        </div>
+        <div class="actions">
+          <button id="btnHwCopy" class="btn ghost" disabled><svg class="i"><use href="#i-copy"/></svg> 复制全部</button>
+          <button id="btnHwScan" class="btn primary">重新扫描</button>
+        </div>
+      </header>
+      <div id="hwSummary" class="hw-summary" hidden></div>
+      <div id="hwEmpty" class="empty">
+        <div class="big"><svg class="i"><use href="#i-chip"/></svg></div>
+        <div>点击「重新扫描」读取硬件信息</div>
+      </div>
+      <div id="hwList" class="list hw-list"></div>
+    </section>
   </main>
 
   <!-- 有新版本时显示在标题栏右上角的胶囊提示 -->
@@ -186,7 +218,15 @@
       </div>
     </div>
   </div>
-  <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyText">处理中…</div></div>
+  <div id="busy" class="busy" hidden>
+    <div class="spinner"></div>
+    <div id="busyPctWrap" class="busy-prog" hidden>
+      <div class="busy-pct"><b id="busyPct">0</b>%</div>
+      <div class="bar-track"><div id="busyBar" class="bar-fill"></div></div>
+    </div>
+    <div id="busyText">处理中…</div>
+    <div id="busyCur" class="busy-cur"></div>
+  </div>
 
   <script src="app.js"></script>
 </body>

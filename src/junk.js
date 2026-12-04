@@ -14,6 +14,7 @@ async function scanJunk({ keepDays = 7 } = {}, onProgress) {
   const cutoff = Date.now() - keepDays * DAY;
   const results = [];
   let done = 0;
+  const pending = new Set(rules.map((r) => `${r.tool} · ${r.name}`));
   await Promise.all(rules.map(async (rule) => {
     let paths = [];
     try { paths = await rule.targets(ctx); } catch { paths = []; }
@@ -34,7 +35,11 @@ async function scanJunk({ keepDays = 7 } = {}, onProgress) {
       });
     }
     done++;
-    onProgress && onProgress({ done, total: rules.length, current: `${rule.tool} · ${rule.name}` });
+    pending.delete(`${rule.tool} · ${rule.name}`);
+    // 最后几项通常是体积很大的目录，显示还在计算哪些，避免看起来像卡住了
+    const left = [...pending];
+    onProgress && onProgress({ done, total: rules.length,
+      current: left.length && left.length <= 6 ? `正在计算：${left.slice(0, 3).join('、')}${left.length > 3 ? ` 等 ${left.length} 项` : ''}` : `${rule.tool} · ${rule.name}` });
   }));
   // 按工具分组排序：先按工具总大小，再按规则大小
   const toolSize = {};
@@ -52,7 +57,7 @@ async function scanProjects(root, { maxDepth = 8 } = {}, onProgress) {
     let entries;
     try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
     visited++;
-    if (visited % 200 === 0) onProgress && onProgress({ current: dir, visited });
+    if (visited % 200 === 0) report(dir);
     for (const e of entries) {
       if (e.isSymbolicLink()) continue;
       const p = path.join(dir, e.name);
@@ -63,15 +68,33 @@ async function scanProjects(root, { maxDepth = 8 } = {}, onProgress) {
         found.get(pat.id).push({ path: p, mtime: 0 });
         continue; // 匹配到的目录不再深入
       }
-      if (isDir && !SKIP_DIRS.has(e.name)) await walk(p, depth + 1);
+      if (isDir && !SKIP_DIRS.has(e.name)) {
+        await walk(p, depth + 1);
+        if (depth === 0) { topDone++; report(p); }
+      }
     }
   }
+  // 进度按根目录下要深入扫描的一级子目录计算（每个扫描完算一份），最后 10% 用于计算大小
+  let top = [];
+  try { top = await fsp.readdir(root, { withFileTypes: true }); } catch {}
+  const topCount = top.filter((e) => e.isDirectory() && !e.isSymbolicLink() && !SKIP_DIRS.has(e.name)
+    && !PROJECT_PATTERNS.some((x) => x.dir && x.test(e.name, path.join(root, e.name)))).length;
+  let topDone = 0;
+  const report = (current) => onProgress && onProgress({ pct: topCount ? (90 * topDone) / topCount : 0,
+    next: topCount ? (90 * Math.min(topCount, topDone + 1)) / topCount : 90, text: `已扫描 ${visited} 个目录`, current });
   await walk(root, 0);
+  const all = [...found.values()].flat();
+  let sized = 0;
+  onProgress && onProgress({ pct: 90, text: `正在计算 ${all.length} 项的大小…` });
   const results = [];
   for (const pat of PROJECT_PATTERNS) {
     const items = found.get(pat.id);
     if (!items) continue;
-    await Promise.all(items.map(async (it) => { it.size = await sizeOf(it.path); it.mtime = await mtimeOf(it.path); }));
+    await Promise.all(items.map(async (it) => {
+      it.size = await sizeOf(it.path); it.mtime = await mtimeOf(it.path);
+      sized++;
+      onProgress && onProgress({ pct: 90 + (10 * sized) / Math.max(1, all.length), text: `正在计算大小 ${sized}/${all.length}`, current: it.path });
+    }));
     items.sort((a, b) => b.size - a.size);
     results.push({
       id: 'proj-' + pat.id, tool: '项目目录：' + path.basename(root), name: pat.name, risk: pat.risk,

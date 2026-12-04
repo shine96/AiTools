@@ -1,7 +1,7 @@
 {
   "name": "aitools",
   "productName": "AiTools",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "清理 AI Agent 工具产生的无用文件，扫描并一键卸载已安装软件（macOS / Windows）",
   "main": "main.js",
   "scripts": {

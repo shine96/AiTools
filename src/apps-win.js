@@ -172,8 +172,15 @@ function parseAppx(rows) {
   return apps;
 }
 
-async function scanApps() {
-  const [reg, appx] = await Promise.all([ps(REG_SCRIPT), ps(APPX_SCRIPT)]);
+// onProgress({ pct, next, text })：PowerShell 运行期间拿不到细分进度，用阶段进度 + 界面缓慢推进
+async function scanApps(onProgress = () => {}) {
+  let done = 0;
+  const step = (label) => { done++; onProgress({ pct: 5 + done * 45, next: done < 2 ? 95 : 100, text: label }); };
+  onProgress({ pct: 2, next: 90, text: '正在读取已安装的桌面程序和应用商店应用…' });
+  const [reg, appx] = await Promise.all([
+    ps(REG_SCRIPT).then((r) => { step('已读取桌面程序'); return r; }),
+    ps(APPX_SCRIPT).then((r) => { step('已读取应用商店应用'); return r; }),
+  ]);
   const apps = [...parseRegistry(parseJson(reg.stdout)), ...parseAppx(parseJson(appx.stdout))];
   return apps.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
 }

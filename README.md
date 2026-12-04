@@ -56,6 +56,17 @@ AiTools finds these files, explains what each one is, and lets you choose what t
 - **Finds processes AI tools leave running.** Processes are grouped by app. MCP servers, agent CLIs and other AI-related processes are tagged. Ones still running after the tool that started them has quit are marked **Possible leftover**.
 - **Ends processes you don't need.** System processes and AiTools itself are protected.
 
+### Hardware info
+
+- **Lists this computer's hardware, down to model numbers and specs:**
+  - Device: model, serial number, motherboard, BIOS or firmware, OS version.
+  - Processor: model, cores and threads (performance and efficiency cores on Apple silicon), clock speed, caches.
+  - Memory: total size and type, plus the maker, part number, size and speed of each module.
+  - Drives: model, capacity, interface (NVMe, SATA or USB), firmware, health, and free space on each volume.
+  - Graphics: model, video memory and driver version. Displays: model, size, resolution, refresh rate and connection.
+  - Network: chip model, speed and MAC address for Wi-Fi, Ethernet and Bluetooth. Also battery health and audio devices.
+- **Copy everything in one click**, ready to send to someone or paste into an issue.
+
 ## Download
 
 Get the latest version from the [**Releases page**](https://github.com/shine96/AiTools/releases/latest).
@@ -121,6 +132,12 @@ System apps are listed so you can see everything installed. Apps marked **Can't 
 4. Click **End** on a row, or tick several and click **End Selected**. Each program is asked to quit first; any still running after 3 seconds is forced to quit. Unsaved work is lost.
 
 The system rebuilds its cache as needed, so freed cache fills up again over time. This is normal. Ending programs you don't use and leftover AI processes lowers memory use for longer.
+
+### View hardware info
+
+1. Choose **Hardware Info** on the left. The first visit reads the hardware automatically; results appear after a few seconds.
+2. The overview at the top summarizes the main parts. Click one to jump to its details.
+3. Click **Copy All** to copy everything as text. Click **Rescan** after changing hardware.
 
 ### Updates
 

@@ -256,7 +256,7 @@ async function killGroups(ids) {
 // ---------------- 释放内存 ----------------
 const WIN_MEM_CS = `
 using System; using System.Diagnostics; using System.Runtime.InteropServices;
-public static class AiCleanerMem {
+public static class AiToolsMem {
   [DllImport("ntdll.dll")] static extern int NtSetSystemInformation(int cls, ref int info, int len);
   [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
   [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
@@ -283,12 +283,12 @@ const WIN_DEEP = `
 Add-Type -TypeDefinition @'
 ${WIN_MEM_CS}
 '@
-[AiCleanerMem]::Enable('SeProfileSingleProcessPrivilege') | Out-Null
-[AiCleanerMem]::Enable('SeIncreaseQuotaPrivilege') | Out-Null
-[AiCleanerMem]::TrimAll() | Out-Null
-[AiCleanerMem]::Cmd(2) | Out-Null
-[AiCleanerMem]::Cmd(3) | Out-Null
-$r = [AiCleanerMem]::Cmd(4)
+[AiToolsMem]::Enable('SeProfileSingleProcessPrivilege') | Out-Null
+[AiToolsMem]::Enable('SeIncreaseQuotaPrivilege') | Out-Null
+[AiToolsMem]::TrimAll() | Out-Null
+[AiToolsMem]::Cmd(2) | Out-Null
+[AiToolsMem]::Cmd(3) | Out-Null
+$r = [AiToolsMem]::Cmd(4)
 if ($r -ne 0) { exit 5 }
 exit 0`;
 
@@ -302,7 +302,7 @@ function Basic {
   Add-Type -TypeDefinition @'
 ${WIN_MEM_CS}
 '@
-  [AiCleanerMem]::TrimAll() | Out-Null
+  [AiToolsMem]::TrimAll() | Out-Null
 }
 if ($isAdmin) {
   $p = Start-Process -FilePath $exe -ArgumentList $argv -WindowStyle Hidden -PassThru -Wait

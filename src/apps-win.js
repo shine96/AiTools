@@ -8,13 +8,13 @@ const { ps, psq, parseJson } = require('./winps');
 const RES_PRELUDE = `
 $resOk = $false
 try {
-  Add-Type -Namespace AiCleaner -Name Res -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int SHLoadIndirectString(string src, System.Text.StringBuilder buf, int size, IntPtr reserved);' -ErrorAction Stop
+  Add-Type -Namespace AiTools -Name Res -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int SHLoadIndirectString(string src, System.Text.StringBuilder buf, int size, IntPtr reserved);' -ErrorAction Stop
   $resOk = $true
 } catch {}
 function Res([string]$s) {
   if (-not $resOk -or -not $s) { return $null }
   $sb = New-Object System.Text.StringBuilder 1024
-  if ([AiCleaner.Res]::SHLoadIndirectString($s, $sb, $sb.Capacity, [IntPtr]::Zero) -eq 0 -and $sb.Length) { return $sb.ToString() }
+  if ([AiTools.Res]::SHLoadIndirectString($s, $sb, $sb.Capacity, [IntPtr]::Zero) -eq 0 -and $sb.Length) { return $sb.ToString() }
   return $null
 }`;
 

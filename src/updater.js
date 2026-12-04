@@ -13,8 +13,8 @@ const os = require('os');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 
-const REPO = 'shine96/ai-cleaner';
-const UA = { 'User-Agent': 'AI-Cleaner-Updater' };
+const REPO = 'shine96/AiTools';
+const UA = { 'User-Agent': 'AiTools-Updater' };
 
 const parseVer = (v) => String(v || '').replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
 function compareVer(a, b) {
@@ -27,7 +27,7 @@ function compareVer(a, b) {
 }
 
 const isPortable = () => process.platform === 'win32' && !!process.env.PORTABLE_EXECUTABLE_FILE;
-// macOS 当前 .app 的路径（…/AI Cleaner.app/Contents/MacOS/AI Cleaner → …/AI Cleaner.app）
+// macOS 当前 .app 的路径（…/AiTools.app/Contents/MacOS/AiTools → …/AiTools.app）
 const macBundlePath = () => path.resolve(process.execPath, '..', '..', '..');
 
 // 自动安装用的安装包；浏览器下载用的安装包（macOS 自动安装用 zip，手动下载用 dmg）
@@ -101,7 +101,7 @@ async function download(onProgress) {
     onProgress({ received: asset.size, total: asset.size, speed: 0 });
     return { ok: true };
   }
-  const dir = path.join(os.tmpdir(), 'ai-cleaner-update');
+  const dir = path.join(os.tmpdir(), 'aitools-update');
   await fsp.mkdir(dir, { recursive: true });
   const file = path.join(dir, asset.name);
   const part = file + '.part';
@@ -186,15 +186,17 @@ async function install() {
     const newApp = (await fsp.readdir(stage)).find((n) => n.endsWith('.app'));
     if (!newApp) return { error: '安装包中没有找到应用' };
     const src = path.join(stage, newApp);
-    const dest = macBundlePath();
-    const backup = dest + '.old-' + Date.now();
+    const old = macBundlePath();
+    // 应用改名后（如 AI Cleaner.app → AiTools.app）同时改掉 .app 的文件名；目标位置已有同名应用时保持原位置
+    const renamed = path.join(path.dirname(old), newApp);
+    const dest = renamed !== old && !fs.existsSync(renamed) ? renamed : old;
+    const backup = old + '.old-' + Date.now();
     const script = [
       `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done`,
-      `if mv ${shq(dest)} ${shq(backup)}; then`,
-      `  if ditto ${shq(src)} ${shq(dest)}; then rm -rf ${shq(backup)}; else rm -rf ${shq(dest)}; mv ${shq(backup)} ${shq(dest)}; fi`,
+      `if mv ${shq(old)} ${shq(backup)}; then`,
+      `  if ditto ${shq(src)} ${shq(dest)}; then rm -rf ${shq(backup)}; else rm -rf ${shq(dest)}; mv ${shq(backup)} ${shq(old)}; fi`,
       'fi',
-      `xattr -cr ${shq(dest)} 2>/dev/null`,
-      `open ${shq(dest)}`,
+      `if [ -d ${shq(dest)} ]; then xattr -cr ${shq(dest)} 2>/dev/null; open ${shq(dest)}; else open ${shq(old)}; fi`,
       `rm -rf ${shq(stage)}`,
     ].join('\n');
     spawn('/bin/bash', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
@@ -205,7 +207,7 @@ async function install() {
 
 // 只允许打开本项目在 GitHub 上的链接
 function openUrl(url) {
-  if (typeof url === 'string' && url.startsWith(`https://github.com/${REPO}/`)) return shell.openExternal(url);
+  if (typeof url === 'string' && url.toLowerCase().startsWith(`https://github.com/${REPO}/`.toLowerCase())) return shell.openExternal(url);
 }
 
 module.exports = { check, download, cancel, install, openUrl, _test: { compareVer, pickAssets } };

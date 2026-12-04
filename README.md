@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="build/icon.png" width="112" alt="AI Cleaner icon" />
+<img src="build/icon.png" width="112" alt="AiTools icon" />
 
-# AI Cleaner
+# AiTools
 
 **Clean up the junk AI coding agents leave behind, and uninstall apps in one click.**
 
 macOS · Windows
 
-**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+**English** · [Simplified Chinese](README.zh-CN.md) · [Japanese](README.ja.md)
 
-[![Release](https://img.shields.io/github/v/release/shine96/ai-cleaner?label=download)](https://github.com/shine96/ai-cleaner/releases/latest)
+[![Release](https://img.shields.io/github/v/release/shine96/AiTools?label=download)](https://github.com/shine96/AiTools/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 </div>
@@ -21,7 +21,7 @@ macOS · Windows
 
 AI agents and AI IDEs such as Claude Code, Codex, Cursor, Windsurf, Trae and Cline save a lot to your disk. That includes session transcripts, shell snapshots, logs, Chromium caches, VM images, browsers downloaded for MCP servers, and npx/uv package caches. None of it is cleaned up automatically. After a few months it can grow to tens of gigabytes.
 
-AI Cleaner finds these files, explains what each one is, and lets you choose what to remove. It also has a software manager that lists every installed app and uninstalls the ones you pick, including the files they leave behind.
+AiTools finds these files, explains what each one is, and lets you choose what to remove. It also has a software manager that lists every installed app and uninstalls the ones you pick, including the files they leave behind.
 
 ## Features
 
@@ -53,20 +53,20 @@ AI Cleaner finds these files, explains what each one is, and lets you choose wha
 - **Free up memory in one click.**
   - macOS: runs the built-in `purge` command to clear the disk cache. It asks for your administrator password.
   - Windows: trims the memory of all processes and clears the system standby cache. It asks for UAC approval. If you decline, only your own processes are trimmed.
-- **Finds processes AI tools leave running.** Processes are grouped by app. MCP servers, agent CLIs and other AI-related processes are tagged. Ones still running after the tool that started them has quit are marked **可能残留** (Possible leftover).
-- **Ends processes you don't need.** System processes and AI Cleaner itself are protected.
+- **Finds processes AI tools leave running.** Processes are grouped by app. MCP servers, agent CLIs and other AI-related processes are tagged. Ones still running after the tool that started them has quit are marked **Possible leftover**.
+- **Ends processes you don't need.** System processes and AiTools itself are protected.
 
 ## Download
 
-Get the latest version from the [**Releases page**](https://github.com/shine96/ai-cleaner/releases/latest).
+Get the latest version from the [**Releases page**](https://github.com/shine96/AiTools/releases/latest).
 
 | System | Installer | Portable / archive |
 |---|---|---|
-| Windows 64-bit (Intel / AMD) | `AI-Cleaner-<ver>-win-x64-setup.exe` | `AI-Cleaner-<ver>-win-x64-portable.exe` |
-| Windows 32-bit (x86) | `AI-Cleaner-<ver>-win-ia32-setup.exe` | `AI-Cleaner-<ver>-win-ia32-portable.exe` |
-| Windows ARM64 | `AI-Cleaner-<ver>-win-arm64-setup.exe` | `AI-Cleaner-<ver>-win-arm64-portable.exe` |
-| macOS Apple Silicon (M1–M4) | `AI-Cleaner-<ver>-mac-arm64.dmg` | `AI-Cleaner-<ver>-mac-arm64.zip` |
-| macOS Intel | `AI-Cleaner-<ver>-mac-x64.dmg` | `AI-Cleaner-<ver>-mac-x64.zip` |
+| Windows 64-bit (Intel / AMD) | `AiTools-<ver>-win-x64-setup.exe` | `AiTools-<ver>-win-x64-portable.exe` |
+| Windows 32-bit (x86) | `AiTools-<ver>-win-ia32-setup.exe` | `AiTools-<ver>-win-ia32-portable.exe` |
+| Windows ARM64 | `AiTools-<ver>-win-arm64-setup.exe` | `AiTools-<ver>-win-arm64-portable.exe` |
+| macOS Apple Silicon (M1–M4) | `AiTools-<ver>-mac-arm64.dmg` | `AiTools-<ver>-mac-arm64.zip` |
+| macOS Intel | `AiTools-<ver>-mac-x64.dmg` | `AiTools-<ver>-mac-x64.zip` |
 
 ### First launch
 
@@ -75,74 +75,74 @@ The builds are not signed with a paid developer certificate, so the system may w
 - **Windows:** if SmartScreen shows "Windows protected your PC", click **More info** and then **Run anyway**.
 - **Windows:** if you see "SmartScreen can't be reached right now" (sometimes with a stray `@@FileType@@` in the text), Windows couldn't contact Microsoft's servers to check the file. This usually happens behind a proxy or VPN. The installer is fine. Do any one of these:
   - Click **Run** in that dialog.
-  - Right-click the installer, choose **Properties**, tick **Unblock** at the bottom of the **General** tab, click **OK**, then run it again. In PowerShell, `Unblock-File .\AI-Cleaner-<ver>-win-x64-setup.exe` does the same.
+  - Right-click the installer, choose **Properties**, tick **Unblock** at the bottom of the **General** tab, click **OK**, then run it again. In PowerShell, `Unblock-File .\AiTools-<ver>-win-x64-setup.exe` does the same.
   - Turn off the proxy or VPN and open the installer again.
 - **macOS:** if the app is reported as "damaged" or "from an unidentified developer", run this command and then open the app again:
 
   ```bash
-  xattr -cr "/Applications/AI Cleaner.app"
+  xattr -cr "/Applications/AiTools.app"
   ```
 
   You can also allow it in **System Settings → Privacy & Security → Open Anyway**.
 
 ## How to use
 
-The app's interface is currently in Chinese. Below, each label is shown as it appears on screen, followed by its English meaning in brackets.
+The app's interface is currently in Chinese. The button and menu names below are English translations of the on-screen labels.
 
 ### Clean AI junk
 
-1. Open AI Cleaner and choose **AI 垃圾清理** (AI Junk Cleanup) in the sidebar.
-2. Set **保留最近 N 天** (keep last N days) if you like. Sessions and logs changed in that many days are skipped. The default is 7.
-3. Click **开始扫描** (Start Scan). The results are grouped by tool, with the size of each item.
+1. Open AiTools and choose **AI Junk Cleanup** in the sidebar.
+2. Set **Keep last N days** if you like. Sessions and logs changed in that many days are skipped. The default is 7.
+3. Click **Start Scan**. The results are grouped by tool, with the size of each item.
 4. Click a row to expand it and see the exact files. Tick or untick whole tools, single items or single files.
-   - **安全** (Safe) items, caches and logs, are ticked for you.
-   - **谨慎** (Caution) items, such as session history, VM images and large downloads, are never ticked for you. Tick them only if you no longer need them.
-5. To clean a code folder too, click **扫描项目目录…** (Scan Project Folder) and pick the folder.
-6. Click **清理选中** (Clean Selected) and confirm. The files go to the Trash or Recycle Bin. To restore something, put it back from there.
+   - **Safe** items, caches and logs, are ticked for you.
+   - **Caution** items, such as session history, VM images and large downloads, are never ticked for you. Tick them only if you no longer need them.
+5. To clean a code folder too, click **Scan Project Folder** and pick the folder.
+6. Click **Clean Selected** and confirm. The files go to the Trash or Recycle Bin. To restore something, put it back from there.
 
 Tip: quit the AI tools whose files you are cleaning first, so no files are in use.
 
 ### Uninstall apps
 
-1. Choose **软件管理** (Software) in the sidebar. The first scan starts on its own. Click **扫描软件** (Scan Apps) to refresh the list later.
-2. Filter by **全部** (All), **用户安装** (User Installed) or **系统应用** (System Apps), search by name, or sort by size.
-3. Click **卸载** (Uninstall) on one app, or tick several and click **一键卸载选中** (Uninstall Selected).
+1. Choose **Software** in the sidebar. The first scan starts on its own. Click **Scan Apps** to refresh the list later.
+2. Filter by **All**, **User Installed** or **System Apps**, search by name, or sort by size.
+3. Click **Uninstall** on one app, or tick several and click **Uninstall Selected**.
 4. The confirmation window lists the files each app leaves behind. Untick any you want to keep, then confirm.
-   - On Windows, keep **静默卸载** (Silent uninstall) on to skip each uninstaller's wizard.
+   - On Windows, keep **Silent uninstall** on to skip each uninstaller's wizard.
 5. The status of each app is shown when it finishes. On macOS, apps go to the Trash. On Windows, the app's own uninstaller runs.
 
-System apps are listed so you can see everything installed. Apps marked **不可卸载** (Can't uninstall) are locked; hover over the label to see why. On Windows, removable system apps can be ticked and uninstalled, and the confirmation window shows a red warning first. **全部** (All) select-all never ticks system apps; switch to **系统应用** (System Apps) to select them.
+System apps are listed so you can see everything installed. Apps marked **Can't uninstall** are locked; hover over the label to see why. On Windows, removable system apps can be ticked and uninstalled, and the confirmation window shows a red warning first. Select-all under **All** never ticks system apps; switch to **System Apps** to select them.
 
 ### Free up memory
 
-1. Choose **内存清理** (Memory Cleanup) on the left. Current memory usage is shown at the top.
-2. Click **释放内存** (Free Up Memory). Enter your password (macOS) or click **Yes** in the UAC window (Windows). The app then shows how much memory was freed.
-3. The list below shows processes using memory. Switch between **我的进程** (My Processes), **AI 相关** (AI-related), **可能残留** (Possible leftovers) and **全部** (All).
-4. Click **结束** (End) on a row, or tick several and click **结束选中进程** (End Selected). Each program is asked to quit first; any still running after 3 seconds is forced to quit. Unsaved work is lost.
+1. Choose **Memory Cleanup** on the left. Current memory usage is shown at the top.
+2. Click **Free Up Memory**. Enter your password (macOS) or click **Yes** in the UAC window (Windows). The app then shows how much memory was freed.
+3. The list below shows processes using memory. Switch between **My Processes**, **AI-related**, **Possible leftovers** and **All**.
+4. Click **End** on a row, or tick several and click **End Selected**. Each program is asked to quit first; any still running after 3 seconds is forced to quit. Unsaved work is lost.
 
 The system rebuilds its cache as needed, so freed cache fills up again over time. This is normal. Ending programs you don't use and leftover AI processes lowers memory use for longer.
 
 ### Updates
 
-AI Cleaner checks GitHub for a new version each time it starts. When one is found, it shows the version number and the changelog.
+AiTools checks GitHub for a new version each time it starts. When one is found, it shows the version number and the changelog.
 
-- Click **立即更新** (Update Now). AI Cleaner downloads the right package for your system and chip, showing the progress. You can cancel the download at any time. The file's SHA-256 checksum is verified. The app then installs the update and reopens by itself.
-  - On macOS this works when the app is in your **Applications** folder. If it isn't, the button changes to **前往下载** (Go to Download) and opens the download in your browser.
-- Click **稍后** (Later) to dismiss the window. A small **新版本** (New version) badge then stays at the top right of the window; click it to open the update window again.
-- To check by hand, click **检查更新** (Check for Updates) at the bottom left.
+- Click **Update Now**. AiTools downloads the right package for your system and chip, showing the progress. You can cancel the download at any time. The file's SHA-256 checksum is verified. The app then installs the update and reopens by itself.
+  - On macOS this works when the app is in your **Applications** folder. If it isn't, the button changes to **Go to Download** and opens the download in your browser.
+- Click **Later** to dismiss the window. A small **New version** badge then stays at the top right of the window; click it to open the update window again.
+- To check by hand, click **Check for Updates** at the bottom left.
 
 You can find every version's changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Safety
 
-- Everything goes to the Trash or Recycle Bin unless you tick **彻底删除** (Delete permanently).
+- Everything goes to the Trash or Recycle Bin unless you tick **Delete permanently**.
 - The app only deletes paths from its own latest scan. It refuses your home folder, system folders and other top-level paths.
-- Files you can't rebuild, such as session history, are marked **谨慎** (Caution) and are never ticked for you.
+- Files you can't rebuild, such as session history, are marked **Caution** and are never ticked for you.
 - The app collects no data. Its only network request is to GitHub, to check for a new version. Nothing about you or your files is sent.
 
 ## Feedback
 
-Found a bug or want support for another AI tool? [Open an issue](https://github.com/shine96/ai-cleaner/issues/new). Search [existing issues](https://github.com/shine96/ai-cleaner/issues) first to avoid duplicates.
+Found a bug or want support for another AI tool? [Open an issue](https://github.com/shine96/AiTools/issues/new). Search [existing issues](https://github.com/shine96/AiTools/issues) first to avoid duplicates.
 
 Start the title with one of these tags:
 
@@ -150,7 +150,7 @@ Start the title with one of these tags:
 |---|---|
 | `[Bug]` | Something doesn't work or gives a wrong result |
 | `[Feature]` | An idea or improvement |
-| `[New Tool]` | An AI tool whose files AI Cleaner doesn't find yet |
+| `[New Tool]` | An AI tool whose files AiTools doesn't find yet |
 
 ### Bug report
 
@@ -158,7 +158,7 @@ Start the title with one of these tags:
 Title: [Bug] Short description of the problem
 
 **System:** macOS 15.2 (Apple Silicon) / Windows 11 x64 / ...
-**AI Cleaner version:** v1.0.1
+**AiTools version:** v1.0.1
 **Page:** AI Junk Cleanup / Software
 
 **What happened:**

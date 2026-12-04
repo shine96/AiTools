@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="build/icon.png" width="112" alt="AI Cleaner アイコン" />
+<img src="build/icon.png" width="112" alt="AiTools アイコン" />
 
-# AI Cleaner
+# AiTools
 
 **AI コーディングエージェントが残した不要ファイルを片付け、アプリをワンクリックでアンインストール。**
 
@@ -10,7 +10,7 @@ macOS · Windows
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語**
 
-[![Release](https://img.shields.io/github/v/release/shine96/ai-cleaner?label=download)](https://github.com/shine96/ai-cleaner/releases/latest)
+[![Release](https://img.shields.io/github/v/release/shine96/AiTools?label=download)](https://github.com/shine96/AiTools/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 </div>
@@ -21,7 +21,7 @@ macOS · Windows
 
 Claude Code、Codex、Cursor、Windsurf、Trae、Cline などの AI エージェントや AI IDE は、ディスクにさまざまなデータを書き込みます。セッション履歴、シェルのスナップショット、ログ、Chromium のキャッシュ、仮想マシンのイメージ、MCP サーバーがダウンロードしたブラウザ、npx や uv のパッケージキャッシュなどです。これらは自動では削除されず、数か月で数十 GB になることもあります。
 
-AI Cleaner はこうしたファイルを見つけて、それぞれが何なのかを説明します。どれを削除するかは自分で選べます。インストール済みアプリを一覧表示するソフトウェア管理機能もあり、選んだアプリを残りファイルごとまとめてアンインストールできます。
+AiTools はこうしたファイルを見つけて、それぞれが何なのかを説明します。どれを削除するかは自分で選べます。インストール済みアプリを一覧表示するソフトウェア管理機能もあり、選んだアプリを残りファイルごとまとめてアンインストールできます。
 
 ## 機能
 
@@ -54,19 +54,19 @@ AI Cleaner はこうしたファイルを見つけて、それぞれが何なの
   - macOS：システム標準の `purge` でディスクキャッシュを解放します。管理者パスワードが必要です。
   - Windows：すべてのプロセスのメモリを整理し、システムのスタンバイキャッシュを解放します。UAC の確認が表示されます。拒否した場合は、現在のユーザーのプロセスだけを整理します。
 - **AI ツールがバックグラウンドに残したプロセスを見つけます。** プロセスはアプリごとにまとめて表示されます。MCP サーバーや Agent CLI などの AI 関連プロセスには印が付きます。起動元のツールが終了した後も動き続けているものは「可能残留」（残留の可能性）と表示されます。
-- **不要なプロセスを終了できます。** システムプロセスと AI Cleaner 自身は保護されています。
+- **不要なプロセスを終了できます。** システムプロセスと AiTools 自身は保護されています。
 
 ## ダウンロード
 
-最新版は [**Releases ページ**](https://github.com/shine96/ai-cleaner/releases/latest) から入手できます。
+最新版は [**Releases ページ**](https://github.com/shine96/AiTools/releases/latest) から入手できます。
 
 | OS | インストーラー | ポータブル / アーカイブ |
 |---|---|---|
-| Windows 64 ビット（Intel / AMD） | `AI-Cleaner-<ver>-win-x64-setup.exe` | `AI-Cleaner-<ver>-win-x64-portable.exe` |
-| Windows 32 ビット（x86） | `AI-Cleaner-<ver>-win-ia32-setup.exe` | `AI-Cleaner-<ver>-win-ia32-portable.exe` |
-| Windows ARM64 | `AI-Cleaner-<ver>-win-arm64-setup.exe` | `AI-Cleaner-<ver>-win-arm64-portable.exe` |
-| macOS Apple シリコン（M1〜M4） | `AI-Cleaner-<ver>-mac-arm64.dmg` | `AI-Cleaner-<ver>-mac-arm64.zip` |
-| macOS Intel | `AI-Cleaner-<ver>-mac-x64.dmg` | `AI-Cleaner-<ver>-mac-x64.zip` |
+| Windows 64 ビット（Intel / AMD） | `AiTools-<ver>-win-x64-setup.exe` | `AiTools-<ver>-win-x64-portable.exe` |
+| Windows 32 ビット（x86） | `AiTools-<ver>-win-ia32-setup.exe` | `AiTools-<ver>-win-ia32-portable.exe` |
+| Windows ARM64 | `AiTools-<ver>-win-arm64-setup.exe` | `AiTools-<ver>-win-arm64-portable.exe` |
+| macOS Apple シリコン（M1〜M4） | `AiTools-<ver>-mac-arm64.dmg` | `AiTools-<ver>-mac-arm64.zip` |
+| macOS Intel | `AiTools-<ver>-mac-x64.dmg` | `AiTools-<ver>-mac-x64.zip` |
 
 ### 初回起動
 
@@ -75,12 +75,12 @@ AI Cleaner はこうしたファイルを見つけて、それぞれが何なの
 - **Windows**：SmartScreen に「Windows によって PC が保護されました」と表示されたら、「詳細情報」をクリックしてから「実行」をクリックします。
 - **Windows**：「現在 SmartScreen にアクセスできません」と表示された場合（文中に `@@FileType@@` が出ることもあります）は、Windows がファイルの確認のために Microsoft のサーバーに接続できなかったということです。プロキシや VPN を使っているときによく起こります。インストーラー自体に問題はありません。次のどれかで解決できます。
   - そのダイアログで「実行」をクリックする。
-  - インストーラーを右クリックして「プロパティ」を開き、「全般」タブの下にある「許可する」にチェックを入れて「OK」をクリックしてから、もう一度実行する。PowerShell で `Unblock-File .\AI-Cleaner-<ver>-win-x64-setup.exe` を実行しても同じです。
+  - インストーラーを右クリックして「プロパティ」を開き、「全般」タブの下にある「許可する」にチェックを入れて「OK」をクリックしてから、もう一度実行する。PowerShell で `Unblock-File .\AiTools-<ver>-win-x64-setup.exe` を実行しても同じです。
   - プロキシや VPN をオフにしてから、もう一度インストーラーを開く。
 - **macOS**：「壊れている」や「開発元を確認できません」と表示されたら、次のコマンドを実行してからもう一度開きます。
 
   ```bash
-  xattr -cr "/Applications/AI Cleaner.app"
+  xattr -cr "/Applications/AiTools.app"
   ```
 
   「システム設定 → プライバシーとセキュリティ」の「このまま開く」から許可することもできます。
@@ -89,7 +89,7 @@ AI Cleaner はこうしたファイルを見つけて、それぞれが何なの
 
 ### AI の不要ファイルを削除する
 
-1. AI Cleaner を開き、サイドバーで「AI 垃圾清理」（AI の不要ファイル削除）を選びます。
+1. AiTools を開き、サイドバーで「AI 垃圾清理」（AI の不要ファイル削除）を選びます。
 2. 必要に応じて「保留最近 N 天」（直近 N 日分は残す）を設定します。その日数以内に変更されたセッションやログはスキップされます。初期値は 7 日です。
 3. 「开始扫描」（スキャン開始）をクリックします。結果はツールごとにまとめられ、それぞれのサイズが表示されます。
 4. 行をクリックして展開すると、具体的なファイルが見られます。ツール単位、項目単位、ファイル単位でチェックを付け外しできます。
@@ -122,9 +122,9 @@ AI Cleaner はこうしたファイルを見つけて、それぞれが何なの
 
 ### アップデート
 
-AI Cleaner は起動するたびに GitHub で新しいバージョンを確認します。見つかると、バージョン番号と更新履歴を表示します。
+AiTools は起動するたびに GitHub で新しいバージョンを確認します。見つかると、バージョン番号と更新履歴を表示します。
 
-- 「立即更新」（今すぐ更新）をクリックすると、お使いの OS とチップに合ったパッケージを AI Cleaner が自動でダウンロードし、進行状況を表示します。ダウンロードはいつでもキャンセルできます。ダウンロード後にファイルの SHA-256 を検証し、自動でインストールしてアプリを開き直します。
+- 「立即更新」（今すぐ更新）をクリックすると、お使いの OS とチップに合ったパッケージを AiTools が自動でダウンロードし、進行状況を表示します。ダウンロードはいつでもキャンセルできます。ダウンロード後にファイルの SHA-256 を検証し、自動でインストールしてアプリを開き直します。
   - macOS では、アプリが「アプリケーション」フォルダにある場合に自動インストールできます。そうでない場合はボタンが「前往下载」（ダウンロードページへ）に変わり、ブラウザでダウンロードします。
 - 「稍后」（後で）をクリックするとウィンドウが閉じます。その後はウィンドウ右上に小さな「新版本」（新しいバージョン）の表示が残り、クリックすると更新ウィンドウをもう一度開けます。
 - 手動で確認するときは、左下の「检查更新」（アップデートを確認）をクリックします。
@@ -142,7 +142,7 @@ AI Cleaner は起動するたびに GitHub で新しいバージョンを確認�
 
 ## フィードバック
 
-不具合を見つけたときや、別の AI ツールへの対応を希望するときは、[Issue を作成](https://github.com/shine96/ai-cleaner/issues/new)してください。重複を避けるため、先に[既存の Issue](https://github.com/shine96/ai-cleaner/issues) を検索してください。
+不具合を見つけたときや、別の AI ツールへの対応を希望するときは、[Issue を作成](https://github.com/shine96/AiTools/issues/new)してください。重複を避けるため、先に[既存の Issue](https://github.com/shine96/AiTools/issues) を検索してください。
 
 タイトルは次のタグのいずれかで始めてください。
 
@@ -150,7 +150,7 @@ AI Cleaner は起動するたびに GitHub で新しいバージョンを確認�
 |---|---|
 | `[Bug]` | 動作しない、または結果が正しくない |
 | `[Feature]` | 新しいアイデアや改善案 |
-| `[New Tool]` | AI Cleaner がまだファイルを見つけられない AI ツールへの対応希望 |
+| `[New Tool]` | AiTools がまだファイルを見つけられない AI ツールへの対応希望 |
 
 ### 不具合の報告
 
@@ -158,7 +158,7 @@ AI Cleaner は起動するたびに GitHub で新しいバージョンを確認�
 タイトル：[Bug] 問題の簡単な説明
 
 **OS：** macOS 15.2（Apple シリコン）/ Windows 11 x64 / ...
-**AI Cleaner のバージョン：** v1.0.1
+**AiTools のバージョン：** v1.0.1
 **画面：** AI の不要ファイル削除 / ソフトウェア管理
 
 **起きたこと：**

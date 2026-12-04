@@ -91,7 +91,7 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
-          name: AI Cleaner ${{ github.ref_name }}
+          name: AiTools ${{ github.ref_name }}
           files: artifacts/*
           fail_on_unmatched_files: true
           body_path: body.md

@@ -11,7 +11,7 @@ const leftoverCache = new Map(); // appId -> 残留路径集合
 function createWindow() {
   win = new BrowserWindow({
     width: 1180, height: 780, minWidth: 960, minHeight: 600,
-    title: 'AI Cleaner',
+    title: 'AiTools',
     icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: '#0f1115',
     // 隐藏系统标题栏：macOS 保留红绿灯按钮；Windows/Linux 用与界面同色的标题栏覆盖层绘制最小化/最大化/关闭按钮，

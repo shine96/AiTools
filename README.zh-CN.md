@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="build/icon.png" width="112" alt="AI Cleaner 图标" />
+<img src="build/icon.png" width="112" alt="AiTools 图标" />
 
-# AI Cleaner
+# AiTools
 
 **清理 AI 编程工具留下的垃圾文件，一键卸载软件。**
 
@@ -10,7 +10,7 @@ macOS · Windows
 
 [English](README.md) · **简体中文** · [日本語](README.ja.md)
 
-[![Release](https://img.shields.io/github/v/release/shine96/ai-cleaner?label=下载)](https://github.com/shine96/ai-cleaner/releases/latest)
+[![Release](https://img.shields.io/github/v/release/shine96/AiTools?label=下载)](https://github.com/shine96/AiTools/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 </div>
@@ -21,7 +21,7 @@ macOS · Windows
 
 Claude Code、Codex、Cursor、Windsurf、Trae、Cline 这类 AI Agent 和 AI IDE 会往磁盘里写很多东西：会话记录、Shell 快照、日志、Chromium 缓存、虚拟机镜像、MCP 下载的浏览器、npx/uv 包缓存等等。这些文件都不会自动清理，用上几个月就可能堆到几十 GB。
 
-AI Cleaner 会找出这些文件，说明每一项是什么，由你决定删哪些。它还带一个软件管理器：列出本机所有已安装的软件，可以一键卸载选中的软件，连残留文件一起清掉。
+AiTools 会找出这些文件，说明每一项是什么，由你决定删哪些。它还带一个软件管理器：列出本机所有已安装的软件，可以一键卸载选中的软件，连残留文件一起清掉。
 
 ## 功能
 
@@ -58,15 +58,15 @@ AI Cleaner 会找出这些文件，说明每一项是什么，由你决定删哪
 
 ## 下载
 
-到 [**Releases 页面**](https://github.com/shine96/ai-cleaner/releases/latest) 下载最新版本。
+到 [**Releases 页面**](https://github.com/shine96/AiTools/releases/latest) 下载最新版本。
 
 | 系统 | 安装版 | 免安装 / 压缩包 |
 |---|---|---|
-| Windows 64 位（Intel / AMD） | `AI-Cleaner-<版本>-win-x64-setup.exe` | `AI-Cleaner-<版本>-win-x64-portable.exe` |
-| Windows 32 位（x86） | `AI-Cleaner-<版本>-win-ia32-setup.exe` | `AI-Cleaner-<版本>-win-ia32-portable.exe` |
-| Windows ARM64 | `AI-Cleaner-<版本>-win-arm64-setup.exe` | `AI-Cleaner-<版本>-win-arm64-portable.exe` |
-| macOS Apple 芯片（M1–M4） | `AI-Cleaner-<版本>-mac-arm64.dmg` | `AI-Cleaner-<版本>-mac-arm64.zip` |
-| macOS Intel 芯片 | `AI-Cleaner-<版本>-mac-x64.dmg` | `AI-Cleaner-<版本>-mac-x64.zip` |
+| Windows 64 位（Intel / AMD） | `AiTools-<版本>-win-x64-setup.exe` | `AiTools-<版本>-win-x64-portable.exe` |
+| Windows 32 位（x86） | `AiTools-<版本>-win-ia32-setup.exe` | `AiTools-<版本>-win-ia32-portable.exe` |
+| Windows ARM64 | `AiTools-<版本>-win-arm64-setup.exe` | `AiTools-<版本>-win-arm64-portable.exe` |
+| macOS Apple 芯片（M1–M4） | `AiTools-<版本>-mac-arm64.dmg` | `AiTools-<版本>-mac-arm64.zip` |
+| macOS Intel 芯片 | `AiTools-<版本>-mac-x64.dmg` | `AiTools-<版本>-mac-x64.zip` |
 
 ### 首次打开
 
@@ -75,12 +75,12 @@ AI Cleaner 会找出这些文件，说明每一项是什么，由你决定删哪
 - **Windows**：如果 SmartScreen 提示「Windows 已保护你的电脑」，点「更多信息」，再点「仍要运行」。
 - **Windows**：如果提示「目前无法访问 SmartScreen」（文字里有时还会出现 `@@FileType@@`），说明 Windows 没连上 Microsoft 的服务器来检查文件，常见于开着代理或 VPN 时。安装包本身没有问题，任选一种办法即可：
   - 在弹窗里直接点「运行」。
-  - 右键安装包，选「属性」，在「常规」页底部勾上「解除锁定」，点「确定」，再重新运行。也可以在 PowerShell 里运行 `Unblock-File .\AI-Cleaner-<版本>-win-x64-setup.exe`，效果一样。
+  - 右键安装包，选「属性」，在「常规」页底部勾上「解除锁定」，点「确定」，再重新运行。也可以在 PowerShell 里运行 `Unblock-File .\AiTools-<版本>-win-x64-setup.exe`，效果一样。
   - 关掉代理或 VPN，再打开安装包。
 - **macOS**：如果提示应用「已损坏」或「来自身份不明的开发者」，在终端运行下面这条命令，然后重新打开：
 
   ```bash
-  xattr -cr "/Applications/AI Cleaner.app"
+  xattr -cr "/Applications/AiTools.app"
   ```
 
   也可以在「系统设置 → 隐私与安全性」里点「仍要打开」。
@@ -89,7 +89,7 @@ AI Cleaner 会找出这些文件，说明每一项是什么，由你决定删哪
 
 ### 清理 AI 垃圾
 
-1. 打开 AI Cleaner，在左侧选择「AI 垃圾清理」。
+1. 打开 AiTools，在左侧选择「AI 垃圾清理」。
 2. 按需设置「保留最近 N 天」：这么多天内改动过的会话和日志会跳过，默认 7 天。
 3. 点「开始扫描」。结果按工具分组，每一项都显示占用空间。
 4. 点某一行展开，可以看到具体文件。可以按整个工具、单项或单个文件勾选。
@@ -122,9 +122,9 @@ AI Cleaner 会找出这些文件，说明每一项是什么，由你决定删哪
 
 ### 更新
 
-每次启动时，AI Cleaner 会去 GitHub 检查有没有新版本。有新版本时，会弹窗显示版本号和更新日志。
+每次启动时，AiTools 会去 GitHub 检查有没有新版本。有新版本时，会弹窗显示版本号和更新日志。
 
-- 点「立即更新」：AI Cleaner 会自动下载适合你的系统和芯片的安装包，并显示下载进度，随时可以取消。下载完会校验文件的 SHA-256，然后自动安装并重新打开。
+- 点「立即更新」：AiTools 会自动下载适合你的系统和芯片的安装包，并显示下载进度，随时可以取消。下载完会校验文件的 SHA-256，然后自动安装并重新打开。
   - macOS 上需要应用放在「应用程序」文件夹里才能自动安装。否则按钮会变成「前往下载」，改为在浏览器中下载。
 - 点「稍后」：关闭弹窗。窗口右上角会保留一个「新版本」小提示，点它可以再次打开更新窗口。
 - 想手动检查，点左下角的「检查更新」。
@@ -140,7 +140,7 @@ AI Cleaner 会找出这些文件，说明每一项是什么，由你决定删哪
 
 ## 问题反馈
 
-遇到问题，或者希望支持更多 AI 工具？请[提交 Issue](https://github.com/shine96/ai-cleaner/issues/new)。提交前先搜一下[已有的 Issue](https://github.com/shine96/ai-cleaner/issues)，避免重复。
+遇到问题，或者希望支持更多 AI 工具？请[提交 Issue](https://github.com/shine96/AiTools/issues/new)。提交前先搜一下[已有的 Issue](https://github.com/shine96/AiTools/issues)，避免重复。
 
 标题请以下面的标签开头：
 
@@ -148,7 +148,7 @@ AI Cleaner 会找出这些文件，说明每一项是什么，由你决定删哪
 |---|---|
 | `[Bug]` | 功能出错或结果不对 |
 | `[Feature]` | 新想法或改进建议 |
-| `[New Tool]` | 希望支持某个 AI 工具（AI Cleaner 还找不到它的文件） |
+| `[New Tool]` | 希望支持某个 AI 工具（AiTools 还找不到它的文件） |
 
 ### Bug 反馈
 
@@ -156,7 +156,7 @@ AI Cleaner 会找出这些文件，说明每一项是什么，由你决定删哪
 标题：[Bug] 一句话描述问题
 
 **系统：** macOS 15.2（Apple 芯片）/ Windows 11 x64 / ...
-**AI Cleaner 版本：** v1.0.1
+**AiTools 版本：** v1.0.1
 **所在页面：** AI 垃圾清理 / 软件管理
 
 **发生了什么：**

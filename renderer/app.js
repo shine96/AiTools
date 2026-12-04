@@ -39,6 +39,7 @@ $$('.nav').forEach((b) => b.addEventListener('click', () => {
   $$('.nav').forEach((x) => x.classList.toggle('active', x === b));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   if (b.dataset.tab === 'apps' && !apps.length) scanApps();
+  if (b.dataset.tab === 'mem') memEnter();
 }));
 
 let ENV = { platform: 'darwin' };
@@ -415,6 +416,200 @@ async function uninstallFlow(list) {
   // Windows 上部分卸载程序会异步运行，稍后自动重新扫描
   if (isWin) setTimeout(() => { if ($('#modal').hidden) scanApps(); }, 8000);
 }
+
+// ================= 内存清理 =================
+let procs = [];
+let memFilter = 'mine';
+const selectedProcs = new Set();
+const procIcons = new Map(); // iconPath -> dataURL | null
+let memTimer = null;
+let memLoading = false;
+
+const memActive = () => $('#tab-mem').classList.contains('active');
+
+function renderStats(st) {
+  if (!st) return;
+  const pct = st.total ? Math.round((st.used / st.total) * 100) : 0;
+  const ring = $('#memRing');
+  ring.style.strokeDashoffset = String(314.16 * (1 - pct / 100));
+  ring.classList.toggle('warn', pct >= 70 && pct < 85);
+  ring.classList.toggle('high', pct >= 85);
+  $('#memPct').textContent = pct + '%';
+  $('#memUsedText').innerHTML = `已使用 <b>${fmt(st.used)}</b>`;
+  $('#memTotalText').textContent = '共 ' + fmt(st.total);
+  $('#segUsed').style.width = (st.used / st.total) * 100 + '%';
+  $('#segCached').style.width = st.cached != null ? (st.cached / st.total) * 100 + '%' : '0';
+  $('#lgUsed').textContent = fmt(st.used);
+  $('#lgCachedBox').hidden = st.cached == null;
+  if (st.cached != null) $('#lgCached').textContent = fmt(st.cached);
+  $('#lgFreeLabel').textContent = st.cached == null ? '可用' : '空闲';
+  $('#lgFree').textContent = fmt(st.cached == null ? st.available : st.free);
+  $('#lgSwapBox').hidden = st.swapUsed == null;
+  if (st.swapUsed != null) $('#lgSwap').textContent = fmt(st.swapUsed);
+  const tip = $('#memTip');
+  tip.classList.toggle('warn', pct >= 85);
+  tip.textContent = pct >= 85 ? '内存紧张：可以先结束不用的程序，尤其是「可能残留」里的后台进程'
+    : st.swapUsed > 1024 ** 3 ? '已使用较多交换空间，结束占用大的程序可以让系统更流畅'
+    : '内存充足';
+}
+
+async function refreshStats() {
+  try { renderStats(await api.memStats()); } catch {}
+}
+
+function memEnter() {
+  refreshStats();
+  if (!procs.length) loadProcs();
+  clearInterval(memTimer);
+  memTimer = setInterval(() => { if (memActive() && !document.hidden) refreshStats(); else if (!memActive()) clearInterval(memTimer); }, 2000);
+}
+
+async function loadProcs() {
+  if (memLoading) return;
+  memLoading = true;
+  $('#btnMemRefresh').disabled = true;
+  try {
+    procs = await api.memProcs();
+    const ids = new Set(procs.map((p) => p.id));
+    for (const id of [...selectedProcs]) if (!ids.has(id)) selectedProcs.delete(id);
+    renderProcs();
+  } finally { memLoading = false; $('#btnMemRefresh').disabled = false; }
+}
+
+function visibleProcs() {
+  const q = $('#memSearch').value.trim().toLowerCase();
+  return procs.filter((p) => (memFilter === 'all' || (memFilter === 'mine' ? !p.system : memFilter === 'ai' ? p.ai : p.orphan))
+    && (!q || (p.name + ' ' + p.detail).toLowerCase().includes(q)));
+}
+
+function procTags(p) {
+  const t = [];
+  if (p.orphan) t.push('<span class="badge caution" title="启动它的程序已经退出，它仍在后台运行">可能残留</span>');
+  if (p.ai) t.push('<span class="badge src">AI 相关</span>');
+  if (p.self) t.push('<span class="badge sys">本应用</span>');
+  else if (p.system) t.push('<span class="badge sys">系统</span>');
+  if (!t.length) t.push('<span class="badge sys" style="opacity:.6">普通</span>');
+  return t.join('');
+}
+
+function renderProcs() {
+  $('#mAll').textContent = procs.length;
+  $('#mMine').textContent = procs.filter((p) => !p.system).length;
+  $('#mAi').textContent = procs.filter((p) => p.ai).length;
+  $('#mOrphan').textContent = procs.filter((p) => p.orphan).length;
+  const list = visibleProcs();
+  $('#memRows').innerHTML = list.length ? list.map((p) => `
+    <div class="tr mem-tr ${p.killable ? '' : 'sys'}" data-id="${esc(p.id)}" data-icon="${esc(p.iconPath)}">
+      <div><input type="checkbox" class="mem-ck" ${p.killable ? '' : `disabled title="${esc(p.blockReason)}"`} ${selectedProcs.has(p.id) ? 'checked' : ''} /></div>
+      <div class="app">${procIcons.get(p.iconPath) ? `<img src="${procIcons.get(p.iconPath)}" />` : `<div class="ph">${esc((p.name || '?')[0].toUpperCase())}</div>`}
+        <div><div class="n" title="${esc(p.name)}">${esc(p.name)}${p.runner ? ` <span style="color:var(--dim);font-weight:400">· ${esc(p.runner)}</span>` : ''}</div>
+        <div class="m" title="${esc(p.detail)}">${esc(shortPath(p.detail))}</div></div></div>
+      <div class="r" style="color:var(--dim)">${p.count}</div>
+      <div class="tags">${procTags(p)}</div>
+      <div class="r mem-k ${p.mem >= 1024 ** 3 ? 'big' : ''}">${fmt(p.mem)}</div>
+      <div class="r">${p.killable ? '<button class="btn sm kill">结束</button>' : `<span class="lock" title="${esc(p.blockReason)}">受保护</span>`}</div>
+    </div>`).join('') : `<div class="empty" style="padding:40px 0">${memFilter === 'orphan' ? '没有发现残留的后台进程' : '没有匹配的进程'}</div>`;
+  $$('#memRows .tr').forEach((r) => { if (r.dataset.icon && !procIcons.has(r.dataset.icon)) memIo.observe(r); });
+  updateMemSummary();
+}
+
+const memIo = new IntersectionObserver((entries) => {
+  for (const en of entries) {
+    if (!en.isIntersecting) continue;
+    memIo.unobserve(en.target);
+    const ip = en.target.dataset.icon;
+    if (procIcons.has(ip)) continue;
+    procIcons.set(ip, null);
+    api.memIcon(ip).then((url) => {
+      if (!url) return;
+      procIcons.set(ip, url);
+      $$(`#memRows .tr[data-icon="${CSS.escape(ip)}"] .ph`).forEach((ph) => { const img = new Image(); img.src = url; ph.replaceWith(img); });
+    });
+  }
+}, { root: $('#memTable') });
+
+// 全选只会选中可以结束的进程（系统进程、本应用受保护）
+const procBulk = (p) => p.killable;
+
+function updateMemSummary() {
+  const sel = procs.filter((p) => selectedProcs.has(p.id));
+  const total = sel.reduce((x, p) => x + p.mem, 0);
+  $('#memSummary').innerHTML = `显示 ${visibleProcs().length} / ${procs.length} 组进程` + (sel.length ? `，已选 <b style="color:var(--accent2)">${sel.length}</b> 组（约 ${fmt(total)}）` : '');
+  $('#btnMemKill').disabled = !sel.length;
+  $('#btnMemKill').textContent = sel.length ? `结束选中进程 (${sel.length})` : '结束选中进程';
+  const vis = visibleProcs().filter(procBulk);
+  $('#memAll').checked = vis.length > 0 && vis.every((p) => selectedProcs.has(p.id));
+}
+
+$('#memRows').addEventListener('change', (e) => {
+  if (!e.target.classList.contains('mem-ck')) return;
+  const id = e.target.closest('.tr').dataset.id;
+  e.target.checked ? selectedProcs.add(id) : selectedProcs.delete(id);
+  updateMemSummary();
+});
+$('#memRows').addEventListener('click', (e) => {
+  if (!e.target.classList.contains('kill')) return;
+  const p = procs.find((x) => x.id === e.target.closest('.tr').dataset.id);
+  if (p) killFlow([p]);
+});
+$('#memAll').addEventListener('change', (e) => {
+  for (const p of visibleProcs()) if (procBulk(p)) e.target.checked ? selectedProcs.add(p.id) : selectedProcs.delete(p.id);
+  renderProcs();
+});
+$$('#memFilter .chip').forEach((c) => c.addEventListener('click', () => {
+  memFilter = c.dataset.f; $$('#memFilter .chip').forEach((x) => x.classList.toggle('active', x === c)); renderProcs();
+}));
+$('#memSearch').addEventListener('input', renderProcs);
+$('#btnMemRefresh').onclick = () => { refreshStats(); loadProcs(); };
+$('#btnMemKill').onclick = () => killFlow(procs.filter((p) => selectedProcs.has(p.id)));
+
+async function killFlow(list) {
+  if (!list.length) return;
+  const total = list.reduce((x, p) => x + p.mem, 0);
+  const body = `
+    <div class="sys-warn">${icon('warn')}<div><b>结束进程会直接关闭这些程序</b>，其中没有保存的内容会丢失。AI 工具的后台进程（如 MCP 服务）结束后，下次使用时工具会自动重新启动它们。</div></div>
+    ${list.map((p) => `<div class="u-app" data-id="${esc(p.id)}"><div class="h"><b>${esc(p.name)}</b>
+      ${p.runner ? `<span style="color:var(--dim)">${esc(p.runner)}</span>` : ''}<span style="color:var(--dim)">${p.count} 个进程</span>
+      <span class="tags">${procTags(p)}</span><span class="st">${fmt(p.mem)}</span></div>
+      <div class="log" style="padding-top:6px">${esc(p.detail)}</div></div>`).join('')}`;
+  const ok = await modal({ title: `结束 ${list.length} 组进程（约 ${fmt(total)}）`, body, ok: '结束进程', extra: '<span style="color:var(--dim);font-size:12px">程序会先被要求正常退出，3 秒后仍未退出的会被强制结束</span>' });
+  if (!ok) return;
+  $('#mOk').disabled = true; $('#mCancel').disabled = true;
+  $$('.u-app .st', $('#mBody')).forEach((st) => { st.className = 'st run'; st.textContent = '正在结束…'; });
+  const before = await api.memStats().catch(() => null);
+  const r = await api.memKill(list.map((p) => p.id));
+  let okN = 0, failN = 0;
+  for (const res of r.results || []) {
+    const box = $(`.u-app[data-id="${CSS.escape(res.id)}"]`);
+    const st = box && $('.st', box);
+    if (res.ok) { okN++; selectedProcs.delete(res.id); if (st) { st.className = 'st ok'; st.innerHTML = icon('check') + ' 已结束'; } }
+    else { failN++; if (st) { st.className = 'st err'; st.innerHTML = icon('x') + ' 失败'; } if (box) $('.log', box).textContent = res.error || ''; }
+  }
+  await new Promise((res) => setTimeout(res, 600));
+  const after = await api.memStats().catch(() => null);
+  $('#mCancel').disabled = false; $('#mCancel').textContent = '完成'; $('#mOk').hidden = true;
+  const freed = before && after ? Math.max(0, before.used - after.used) : 0;
+  toast([`已结束 ${okN} 组进程`, failN && `失败 ${failN} 组`, freed > 0 && `释放约 ${fmt(freed)} 内存`].filter(Boolean).join('，'), 4000);
+  renderStats(after);
+  loadProcs();
+}
+
+$('#btnMemRelease').onclick = async () => {
+  const isWin = ENV.platform === 'win32';
+  busy(true, isWin ? '正在释放内存…（会请求管理员权限）' : '正在释放内存…（需要输入管理员密码）');
+  let r;
+  try { r = await api.memRelease(); } finally { busy(false); }
+  if (r.canceled) return toast('已取消释放内存');
+  if (!r.ok) return toast('释放内存失败：' + (r.error || '未知错误'), 5000);
+  renderStats(r.after);
+  const body = `
+    <div class="mem-res">
+      <div><span>释放的内存</span><b class="ok">${fmt(r.freed)}</b></div>
+      <div><span>${r.after.cached != null ? '空闲内存' : '可用内存'}</span><b>${fmt(r.after.cached != null ? r.before.free : r.before.available)} → ${fmt(r.after.cached != null ? r.after.free : r.after.available)}</b></div>
+    </div>
+    <div style="color:var(--dim);line-height:1.7;margin-bottom:14px">${esc(r.note || '')}。${r.freed < 64 * 1024 * 1024 ? '当前可释放的缓存很少，说明内存状态已经很好。' : ''}系统会根据需要重新建立缓存，这是正常现象。想长期降低占用，可以在下方结束不需要的程序或残留的 AI 后台进程。</div>`;
+  await modal({ title: '内存释放完成', body, ok: '', cancel: '好的' });
+};
 
 // ================= 检查更新 =================
 let updateInfo = null;

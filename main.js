@@ -94,6 +94,22 @@ ipcMain.handle('apps:uninstall', async (_e, { id, leftovers = [], silent = true 
 });
 ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
 
+// ---- 内存清理（见 src/memory.js） ----
+const memory = require('./src/memory');
+ipcMain.handle('mem:stats', () => memory.stats());
+ipcMain.handle('mem:procs', () => memory.listProcesses());
+ipcMain.handle('mem:kill', (_e, ids) => memory.killGroups(Array.isArray(ids) ? ids : []));
+ipcMain.handle('mem:release', async () => { try { return await memory.release(); } catch (e) { return { ok: false, error: e.message }; } });
+ipcMain.handle('mem:icon', async (_e, p) => {
+  if (!memory.iconAllowed(p)) return null; // 只给最近一次进程列表里的路径取图标
+  try {
+    const img = p.endsWith('.app')
+      ? await nativeImage.createThumbnailFromPath(p, { width: 64, height: 64 })
+      : await app.getFileIcon(p, { size: 'normal' });
+    return img.isEmpty() ? null : img.toDataURL();
+  } catch { return null; }
+});
+
 // ---- 应用内更新（见 src/updater.js） ----
 const updater = require('./src/updater');
 ipcMain.handle('update:check', () => updater.check());

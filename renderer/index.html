@@ -19,6 +19,8 @@
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
       <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></symbol>
+      <symbol id="i-mem" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></symbol>
     </defs>
   </svg>
@@ -28,6 +30,7 @@
     <nav>
       <button class="nav active" data-tab="junk"><svg class="i"><use href="#i-clean"/></svg> AI 垃圾清理</button>
       <button class="nav" data-tab="apps"><svg class="i"><use href="#i-apps"/></svg> 软件管理</button>
+      <button class="nav" data-tab="mem"><svg class="i"><use href="#i-mem"/></svg> 内存清理</button>
     </nav>
     <div class="side-foot"><span id="envInfo"></span><button id="btnUpdate" class="link upd-link">检查更新</button></div>
   </aside>
@@ -98,6 +101,57 @@
       <footer class="bar" id="appsBar" hidden>
         <div id="appsSummary"></div>
         <div class="actions"><button id="btnBatchUninstall" class="btn danger" disabled>一键卸载选中</button></div>
+      </footer>
+    </section>
+
+    <!-- ============ 内存清理 ============ -->
+    <section id="tab-mem" class="tab">
+      <header class="top">
+        <div>
+          <h1>内存清理</h1>
+          <p class="sub">查看运行内存占用，释放系统缓存，结束 AI 工具留在后台的进程</p>
+        </div>
+        <div class="actions">
+          <button id="btnMemRefresh" class="btn ghost"><svg class="i"><use href="#i-refresh"/></svg> 刷新</button>
+          <button id="btnMemRelease" class="btn primary">释放内存</button>
+        </div>
+      </header>
+      <div class="mem-panel">
+        <div class="mem-gauge">
+          <svg viewBox="0 0 120 120"><circle class="ring-bg" cx="60" cy="60" r="50"/><circle id="memRing" class="ring" cx="60" cy="60" r="50"/></svg>
+          <div class="mem-pct"><b id="memPct">—</b><span>已使用</span></div>
+        </div>
+        <div class="mem-main">
+          <div class="mem-head"><span id="memUsedText">—</span><span id="memTotalText"></span></div>
+          <div class="mem-bar"><span id="segUsed" class="seg used"></span><span id="segCached" class="seg cached"></span></div>
+          <div class="mem-legend">
+            <div><i class="dot used"></i>已使用<b id="lgUsed">—</b></div>
+            <div id="lgCachedBox"><i class="dot cached"></i>缓存<b id="lgCached">—</b></div>
+            <div><i class="dot free"></i><span id="lgFreeLabel">空闲</span><b id="lgFree">—</b></div>
+            <div id="lgSwapBox"><i class="dot swap"></i>交换<b id="lgSwap">—</b></div>
+          </div>
+          <div id="memTip" class="mem-tip"></div>
+        </div>
+      </div>
+      <div class="filters">
+        <div class="chips" id="memFilter">
+          <button class="chip active" data-f="mine">我的进程 <i id="mMine">0</i></button>
+          <button class="chip" data-f="ai">AI 相关 <i id="mAi">0</i></button>
+          <button class="chip" data-f="orphan">可能残留 <i id="mOrphan">0</i></button>
+          <button class="chip" data-f="all">全部 <i id="mAll">0</i></button>
+        </div>
+        <input id="memSearch" class="search" placeholder="搜索进程名称 / 命令" />
+      </div>
+      <div id="memTable" class="table">
+        <div class="tr th mem-tr">
+          <div><input type="checkbox" id="memAll" /></div>
+          <div>进程</div><div class="r">数量</div><div>类型</div><div class="r">内存</div><div></div>
+        </div>
+        <div id="memRows"></div>
+      </div>
+      <footer class="bar">
+        <div id="memSummary"></div>
+        <div class="actions"><button id="btnMemKill" class="btn danger" disabled>结束选中进程</button></div>
       </footer>
     </section>
   </main>

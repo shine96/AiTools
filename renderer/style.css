@@ -178,3 +178,41 @@ body.overlay-titlebar .upd-pill { right: 150px; } /* 让出 Windows 右上角的
   background: rgba(239,91,91,.12); border: 1px solid rgba(239,91,91,.35); color: #f3b3b3; font-size: 12.5px; line-height: 1.6; }
 .sys-warn .i { width: 18px; height: 18px; color: var(--danger); flex: none; margin-top: 1px; }
 .sys-warn b { color: #ffd0d0; }
+
+/* 内存清理 */
+.top .btn .i { margin-right: 4px; }
+.mem-panel { display: flex; gap: 26px; align-items: center; margin: 0 28px 14px; padding: 18px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.mem-gauge { position: relative; width: 118px; height: 118px; flex: none; }
+.mem-gauge svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-bg { fill: none; stroke: var(--panel2); stroke-width: 11; }
+.ring { fill: none; stroke: var(--accent); stroke-width: 11; stroke-linecap: round; stroke-dasharray: 314.16; stroke-dashoffset: 314.16; transition: stroke-dashoffset .6s ease, stroke .3s; }
+.ring.warn { stroke: var(--warn); } .ring.high { stroke: var(--danger); }
+.mem-pct { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.mem-pct b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.mem-pct span { color: var(--dim); font-size: 11px; }
+.mem-main { flex: 1; min-width: 0; }
+.mem-head { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
+.mem-head span:last-child { color: var(--dim); }
+.mem-bar { display: flex; height: 12px; border-radius: 6px; background: var(--panel2); overflow: hidden; }
+.mem-bar .seg { height: 100%; transition: width .6s ease; width: 0; }
+.seg.used, .dot.used { background: var(--accent); }
+.seg.cached, .dot.cached { background: #3f7fd8; }
+.dot.free { background: var(--panel2); border: 1px solid #3a4252; }
+.dot.swap { background: var(--warn); }
+.mem-legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; color: var(--dim); font-size: 12px; }
+.mem-legend > div { display: flex; align-items: center; gap: 6px; }
+.mem-legend b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; margin-left: 2px; }
+.dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.mem-tip { margin-top: 8px; color: var(--dim); font-size: 12px; min-height: 18px; }
+.mem-tip.warn { color: var(--warn); }
+.mem-tr { grid-template-columns: 36px minmax(240px, 1fr) 60px 150px 90px 70px; }
+#memRows .tr:hover { background: rgba(255,255,255,.025); }
+#memRows .tr.sys { opacity: .7; }
+.tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.mem-k { font-variant-numeric: tabular-nums; }
+.mem-k.big { color: var(--warn); }
+.mem-res { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.mem-res > div { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.mem-res span { color: var(--dim); font-size: 12px; display: block; }
+.mem-res b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.mem-res .ok { color: var(--ok); }

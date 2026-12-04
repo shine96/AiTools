@@ -1,30 +1,8 @@
 // Windows：扫描已安装软件（注册表 Win32 程序 + 应用商店/系统 UWP 应用）、查找残留、卸载
 const path = require('path');
-const fs = require('fs');
-const { execFile } = require('child_process');
 const { children, exists, sizeOf } = require('./fsutil');
 
-// 32 位版本运行在 64 位 Windows 上时，powershell.exe 会被重定向成 32 位版本，读到的注册表视图不对（64 位软件会丢失）。
-// 通过 Sysnative 调用 64 位 PowerShell。
-const POWERSHELL = (() => {
-  const win = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
-  const sysnative = path.join(win, 'Sysnative', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  try { if (process.arch === 'ia32' && fs.existsSync(sysnative)) return sysnative; } catch {}
-  return 'powershell.exe';
-})();
-
-// 用 -EncodedCommand 传脚本，避免引号/中文转义问题
-function ps(script, timeout = 120000) {
-  const full = '[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference="SilentlyContinue";' + script;
-  const encoded = Buffer.from(full, 'utf16le').toString('base64');
-  return new Promise((resolve) => {
-    execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
-      { maxBuffer: 128 * 1024 * 1024, timeout, windowsHide: true, encoding: 'utf8' },
-      (err, stdout, stderr) => resolve({ code: err ? (err.code ?? 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') }));
-  });
-}
-const psq = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-const parseJson = (s) => { try { const v = JSON.parse(s.trim() || '[]'); return Array.isArray(v) ? v : [v]; } catch { return []; } };
+const { ps, psq, parseJson } = require('./winps');
 
 // 解析间接字符串：注册表里的 "@C:\x.dll,-123"、应用包清单里的 "ms-resource:AppName" 都要通过 SHLoadIndirectString 转成真实名称
 const RES_PRELUDE = `

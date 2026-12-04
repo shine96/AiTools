@@ -47,6 +47,15 @@ AI Cleaner finds these files, explains what each one is, and lets you choose wha
 - **Leftover cleanup.** It finds the preferences, caches and support folders an app leaves behind and lists them so you can choose what to remove.
 - **System apps are handled with care.** macOS apps protected by SIP and Windows components that Windows doesn't allow to be removed are listed but can't be uninstalled. Other Windows system apps can be uninstalled after a clear warning.
 
+### Memory cleanup
+
+- **Live memory usage.** Shows used memory, cache, free memory and swap, refreshed every 2 seconds.
+- **Free up memory in one click.**
+  - macOS: runs the built-in `purge` command to clear the disk cache. It asks for your administrator password.
+  - Windows: trims the memory of all processes and clears the system standby cache. It asks for UAC approval. If you decline, only your own processes are trimmed.
+- **Finds processes AI tools leave running.** Processes are grouped by app. MCP servers, agent CLIs and other AI-related processes are tagged. Ones still running after the tool that started them has quit are marked **可能残留** (Possible leftover).
+- **Ends processes you don't need.** System processes and AI Cleaner itself are protected.
+
 ## Download
 
 Get the latest version from the [**Releases page**](https://github.com/shine96/ai-cleaner/releases/latest).
@@ -103,6 +112,15 @@ Tip: quit the AI tools whose files you are cleaning first, so no files are in us
 5. The status of each app is shown when it finishes. On macOS, apps go to the Trash. On Windows, the app's own uninstaller runs.
 
 System apps are listed so you can see everything installed. Apps marked **不可卸载** (Can't uninstall) are locked; hover over the label to see why. On Windows, removable system apps can be ticked and uninstalled, and the confirmation window shows a red warning first. **全部** (All) select-all never ticks system apps; switch to **系统应用** (System Apps) to select them.
+
+### Free up memory
+
+1. Choose **内存清理** (Memory Cleanup) on the left. Current memory usage is shown at the top.
+2. Click **释放内存** (Free Up Memory). Enter your password (macOS) or click **Yes** in the UAC window (Windows). The app then shows how much memory was freed.
+3. The list below shows processes using memory. Switch between **我的进程** (My Processes), **AI 相关** (AI-related), **可能残留** (Possible leftovers) and **全部** (All).
+4. Click **结束** (End) on a row, or tick several and click **结束选中进程** (End Selected). Each program is asked to quit first; any still running after 3 seconds is forced to quit. Unsaved work is lost.
+
+The system rebuilds its cache as needed, so freed cache fills up again over time. This is normal. Ending programs you don't use and leftover AI processes lowers memory use for longer.
 
 ### Updates
 

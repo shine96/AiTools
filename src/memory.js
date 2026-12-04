@@ -69,7 +69,7 @@ const stats = () => (isWin ? Promise.resolve(statsWin()) : isLinux ? statsLinux(
 
 // ---------------- 进程列表 ----------------
 // AI 工具及其衍生进程（MCP 服务、Agent CLI、本地模型等）
-const AI_RE = /claude|codex|gemini|qwen|cursor|windsurf|codeium|copilot|cline|roo-?code|kilo-?code|\btrae\b|kiro|qoder|aider|opencode|ollama|lm ?studio|llama[.-]?(cpp|server)|\bmcp\b|mcp-|-mcp|modelcontextprotocol|playwright|puppeteer|chrome-devtools/i;
+const AI_RE = /claude|codex|gemini|qwen|cursor|windsurf|codeium|copilot|cline|roo-?code|kilo-?code|\btrae\b|kiro|qoder|aider|workbuddy|codebuddy|zcode|deepseek|\bdsh\b|lingma|iflow|kimi|comate|qodercli|opencode|ollama|lm ?studio|llama[.-]?(cpp|server)|\bmcp\b|mcp-|-mcp|modelcontextprotocol|playwright|puppeteer|chrome-devtools/i;
 // 解释器 / 包运行器：按「运行的脚本或包」区分，而不是都叫 node
 const INTERP_RE = /^(node|node\.exe|bun|bun\.exe|deno|deno\.exe|python[\d.]*|python[\d.]*\.exe|pythonw\.exe|uv|uv\.exe|uvx|uvx\.exe|npx|npm|pnpm|yarn|java|java\.exe|ruby|go)$/i;
 

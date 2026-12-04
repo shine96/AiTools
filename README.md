@@ -27,7 +27,7 @@ AiTools finds these files, explains what each one is, and lets you choose what t
 
 ### AI junk cleanup
 
-- **Knows where AI tools keep their data.** It has built-in rules for Claude Code, Claude Desktop, Codex CLI, Gemini CLI, Qwen Code, Cursor, Windsurf, Trae, Kiro, Qoder, VS Code, Cline, Roo Code, Kilo Code, and the caches MCP servers use.
+- **Knows where AI tools keep their data.** It has built-in rules for Claude Code, Claude Desktop, Codex CLI, Gemini CLI, Qwen Code, Cursor, Windsurf, Trae, Kiro, Qoder, VS Code, Cline, Roo Code, Kilo Code, and the caches MCP servers use. It also covers agents popular in China: WorkBuddy, ZCode, DeepSeek Harness, CodeBuddy (IDE and CodeBuddy Code CLI), Qoder CN and Qoder CLI, Lingma, iFlow CLI and Trae CN.
 - **Groups files by risk.**
   - **Safe** items are caches and logs, which the tools rebuild on their own. They are selected by default.
   - **Caution** items are session history, VM images and large downloads. They are never selected by default.

@@ -2,6 +2,17 @@
 
 发布新版本前，在最上方加一节 `## 版本号 - 日期`。打包时会自动把这一节作为 Release 的更新日志，应用内的「检查更新」也会显示它。
 
+## 1.5.0 - 2026-12-04
+
+- 新增：AI 垃圾清理支持国内的 Agent：
+  - **DeepSeek Harness**：日志、桌面版缓存和更新包、崩溃恢复记录、会话记录（~/.dsh，支持 DSH_HOME）。
+  - **智谱 ZCode**：日志、插件安装缓存、会话数据库、桌面版缓存（~/.zcode，支持 ZCODE_DATA_BASE_DIR）。
+  - **腾讯 WorkBuddy**：日志与缓存（~/.workbuddy、海外版 ~/.workbuddy-ai）、桌面版缓存、自动创建的任务工作目录（~/WorkBuddy）。
+  - **腾讯 CodeBuddy**：IDE（含国内版）的缓存、日志和工作区存储；CodeBuddy Code 命令行的日志与诊断数据、Shell 快照、会话记录、文件编辑历史和会话图片（~/.codebuddy，支持 CODEBUDDY_CONFIG_DIR）。
+  - **阿里 Qoder CN 和 Qoder CLI**：国内版 IDE 的缓存、日志和工作区存储；Qoder CLI 的诊断日志（~/.qoder，支持 QODER_CONFIG_DIR）。
+  - **通义灵码（Lingma）**：缓存、日志和工作区存储；**心流 iFlow CLI**：临时文件与检查点。
+- 改进：内存清理会把这些 Agent 的进程标为 AI 相关进程。
+
 ## 1.4.0 - 2026-12-04
 
 - 新增：支持 Linux（x64 / ARM64），提供 deb 安装包和免安装的 AppImage；AppImage 版支持应用内自动更新。

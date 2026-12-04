@@ -27,7 +27,7 @@ AiTools 会找出这些文件，说明每一项是什么，由你决定删哪些
 
 ### AI 垃圾清理
 
-- **知道 AI 工具把数据放在哪。** 内置了这些工具的规则：Claude Code、Claude Desktop、Codex CLI、Gemini CLI、Qwen Code、Cursor、Windsurf、Trae、Kiro、Qoder、VS Code、Cline、Roo Code、Kilo Code，以及 MCP Server 用到的各类缓存。
+- **知道 AI 工具把数据放在哪。** 内置了这些工具的规则：Claude Code、Claude Desktop、Codex CLI、Gemini CLI、Qwen Code、Cursor、Windsurf、Trae、Kiro、Qoder、VS Code、Cline、Roo Code、Kilo Code，以及 MCP Server 用到的各类缓存。也支持国内的 Agent：WorkBuddy、ZCode、DeepSeek Harness、CodeBuddy（IDE 和 CodeBuddy Code 命令行）、Qoder CN 和 Qoder CLI、通义灵码（Lingma）、心流 iFlow CLI 和 Trae CN。
 - **按风险分两级。**
   - **安全**：缓存和日志，删掉后工具会自己重建，默认勾选。
   - **谨慎**：会话记录、虚拟机镜像、大体积下载物，永远不会默认勾选。

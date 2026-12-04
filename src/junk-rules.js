@@ -46,6 +46,15 @@ const ELECTRON_IDES = [
   ['trae-cn', 'Trae CN'],
   ['kiro', 'Kiro'],
   ['qoder', 'Qoder'],
+  // 国内版的应用数据目录名没有官方说明，常见的两种写法都检查（不存在的目录会被跳过）
+  ['qoder-cn', 'Qoder CN'],
+  ['qodercn', 'QoderCN'],
+  ['codebuddy', 'CodeBuddy'],
+  ['codebuddy-cn', 'CodeBuddy CN'],
+  ['codebuddycn', 'CodeBuddyCN'],
+  ['lingma', 'Lingma'],
+  ['zcode', 'ZCode'],
+  ['workbuddy', 'WorkBuddy'],
   ['vscode', 'Code'],
 ];
 const ELECTRON_CACHE_DIRS = ['Cache', 'CachedData', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache',
@@ -108,6 +117,69 @@ function buildRules(ctx) {
     desc: '~/.gemini/tmp', targets: kids(j(home, '.gemini', 'tmp')) });
   add({ id: 'qwen-tmp', tool: 'Qwen Code', name: '临时文件', risk: 'safe', ageFilter: true,
     desc: '~/.qwen/tmp', targets: kids(j(home, '.qwen', 'tmp')) });
+
+  // ---------------- 国内 Agent ----------------
+  // DeepSeek Harness（dsh）：数据目录 ~/.dsh，可用 DSH_HOME 修改
+  const dsh = process.env.DSH_HOME || j(home, '.dsh');
+  const dshUd = j(dsh, 'electron-user-data');
+  add({ id: 'dsh-logs', tool: 'DeepSeek Harness', name: '日志', risk: 'safe', ageFilter: true,
+    desc: '~/.dsh/logs', targets: kids(j(dsh, 'logs')) });
+  add({ id: 'dsh-cache', tool: 'DeepSeek Harness', name: '桌面版缓存', risk: 'safe',
+    desc: '~/.dsh/electron-user-data 下的 Cache、Code Cache、GPUCache 等 Chromium 缓存，以及已下载的更新包',
+    targets: whole(...['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GraphiteDawnCache', 'Shared Dictionary', 'next-updates'].map((d) => j(dshUd, d))) });
+  add({ id: 'dsh-recovery', tool: 'DeepSeek Harness', name: '崩溃恢复记录', risk: 'caution', ageFilter: true,
+    desc: '~/.dsh/recovery，异常退出时保存的恢复数据', targets: kids(j(dsh, 'recovery')) });
+  add({ id: 'dsh-sessions', tool: 'DeepSeek Harness', name: '会话记录', risk: 'caution', ageFilter: true,
+    desc: '~/.dsh/sessions/<项目>/<会话>，删除后无法恢复这些旧会话', targets: () => childrenDeep(j(dsh, 'sessions'), 2) });
+
+  // 智谱 ZCode：数据目录 ~/.zcode，可用 ZCODE_DATA_BASE_DIR 修改（数据写在它下面的 .zcode/）
+  const zcode = j(process.env.ZCODE_DATA_BASE_DIR || home, '.zcode');
+  add({ id: 'zcode-logs', tool: 'ZCode', name: '日志', risk: 'safe', ageFilter: true,
+    desc: 'ZCode 的调试日志和模型请求日志',
+    targets: async () => [
+      ...(process.env.ZCODE_LOG_DIR ? await children(process.env.ZCODE_LOG_DIR) : []),
+      ...(await children(j(zcode, 'logs'))), ...(await children(j(zcode, 'cli', 'logs'))), ...(await children(j(zcode, 'v2', 'logs'))),
+    ] });
+  add({ id: 'zcode-plugin-cache', tool: 'ZCode', name: '插件安装缓存', risk: 'caution',
+    desc: '~/.zcode/cli/plugins/cache，已安装插件的各个版本；删除后需要重新安装插件', targets: kids(j(zcode, 'cli', 'plugins', 'cache')) });
+  add({ id: 'zcode-sessions', tool: 'ZCode', name: '会话数据库', risk: 'caution',
+    desc: '~/.zcode/cli/db，全部 CLI 会话记录；删除后无法恢复任何旧会话',
+    targets: whole(process.env.ZCODE_SESSION_DB_PATH ? path.dirname(process.env.ZCODE_SESSION_DB_PATH) : j(zcode, 'cli', 'db')) });
+
+  // 腾讯 WorkBuddy：配置目录 ~/.workbuddy（海外版 ~/.workbuddy-ai），默认工作空间 ~/WorkBuddy
+  for (const [dir, label] of [['.workbuddy', 'WorkBuddy'], ['.workbuddy-ai', 'WorkBuddy（海外版）']]) {
+    add({ id: `${dir.slice(1)}-logs`, tool: label, name: '日志与缓存', risk: 'safe', ageFilter: true,
+      desc: `~/${dir} 下的日志、缓存和临时文件`,
+      targets: async () => [...(await children(j(home, dir, 'logs'))), ...(await children(j(home, dir, 'cache'))), ...(await children(j(home, dir, 'tmp')))] });
+  }
+  add({ id: 'workbuddy-tasks', tool: 'WorkBuddy', name: '任务工作目录', risk: 'caution', ageFilter: true,
+    desc: '~/WorkBuddy，没有指定工作目录时每个任务自动创建的文件夹，里面有任务的产出文件',
+    targets: kids(j(home, 'WorkBuddy')) });
+
+  // 腾讯 CodeBuddy Code（CLI）：~/.codebuddy，可用 CODEBUDDY_CONFIG_DIR 修改
+  const cb = process.env.CODEBUDDY_CONFIG_DIR || j(home, '.codebuddy');
+  add({ id: 'cbc-logs', tool: 'CodeBuddy Code', name: '日志与诊断数据', risk: 'safe', ageFilter: true,
+    desc: '~/.codebuddy 下的 logs、traces、diagnostics、debug',
+    targets: async () => [...(await children(j(cb, 'logs'))), ...(await children(j(cb, 'traces'))), ...(await children(j(cb, 'diagnostics'))),
+      ...(await children(j(cb, 'debug'))), ...(process.env.CODEBUDDY_CODE_DEBUG_LOGS_DIR ? await children(process.env.CODEBUDDY_CODE_DEBUG_LOGS_DIR) : [])] });
+  add({ id: 'cbc-shell', tool: 'CodeBuddy Code', name: 'Shell 快照', risk: 'safe',
+    desc: '~/.codebuddy/shell-snapshots，每次会话生成的 shell 环境快照', targets: kids(j(cb, 'shell-snapshots')) });
+  add({ id: 'cbc-sessions', tool: 'CodeBuddy Code', name: '会话记录', risk: 'caution', ageFilter: true,
+    desc: '~/.codebuddy/projects 下各项目的会话记录和工具输出，删除后无法 /resume 这些旧会话', targets: () => childrenDeep(j(cb, 'projects'), 2) });
+  add({ id: 'cbc-file-history', tool: 'CodeBuddy Code', name: '文件编辑历史 (rewind)', risk: 'caution', ageFilter: true,
+    desc: '~/.codebuddy/file-history，用于回滚会话中的文件修改', targets: kids(j(cb, 'file-history')) });
+  add({ id: 'cbc-blobs', tool: 'CodeBuddy Code', name: '会话图片', risk: 'caution', ageFilter: true,
+    desc: '~/.codebuddy/blobs，会话中的图片和截图', targets: kids(j(cb, 'blobs')) });
+
+  // 阿里 Qoder CLI：~/.qoder，可用 QODER_CONFIG_DIR 修改
+  const qoder = process.env.QODER_CONFIG_DIR || j(home, '.qoder');
+  add({ id: 'qoder-cli-logs', tool: 'Qoder CLI', name: '诊断日志', risk: 'safe', ageFilter: true,
+    desc: '~/.qoder/logs 下的运行日志和会话日志',
+    targets: async () => [...(await children(j(qoder, 'logs', 'runs'))), ...(await children(j(qoder, 'logs', 'sessions')))] });
+
+  // 心流 iFlow CLI（基于 Gemini CLI，目录结构相同）
+  add({ id: 'iflow-tmp', tool: 'iFlow CLI', name: '临时文件与检查点', risk: 'safe', ageFilter: true,
+    desc: '~/.iflow/tmp', targets: kids(j(home, '.iflow', 'tmp')) });
 
   // ---------------- AI IDE（Electron 系） ----------------
   for (const [id, dir] of ELECTRON_IDES) {

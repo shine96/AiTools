@@ -27,7 +27,7 @@ AiTools はこうしたファイルを見つけて、それぞれが何なのか
 
 ### AI の不要ファイルの削除
 
-- **AI ツールのデータの保存場所を把握しています。** 次のツール用のルールを内蔵しています：Claude Code、Claude Desktop、Codex CLI、Gemini CLI、Qwen Code、Cursor、Windsurf、Trae、Kiro、Qoder、VS Code、Cline、Roo Code、Kilo Code、および MCP サーバーが使う各種キャッシュ。
+- **AI ツールのデータの保存場所を把握しています。** 次のツール用のルールを内蔵しています：Claude Code、Claude Desktop、Codex CLI、Gemini CLI、Qwen Code、Cursor、Windsurf、Trae、Kiro、Qoder、VS Code、Cline、Roo Code、Kilo Code、および MCP サーバーが使う各種キャッシュ。中国で広く使われているエージェント（WorkBuddy、ZCode、DeepSeek Harness、CodeBuddy（IDE と CodeBuddy Code CLI）、Qoder CN と Qoder CLI、Lingma、iFlow CLI、Trae CN）にも対応しています。
 - **リスクに応じて 2 段階に分類します。**
   - **安全**：キャッシュとログです。削除してもツールが自動で作り直します。初期状態で選択されます。
   - **注意**：セッション履歴、仮想マシンのイメージ、大きなダウンロードファイルです。初期状態で選択されることはありません。

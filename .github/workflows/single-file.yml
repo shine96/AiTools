@@ -1,6 +1,7 @@
 # 打包单文件版本（不需要安装，下载后直接运行）
 # - Windows：便携版 exe（x64 / x86 / ARM64 各一个文件）
 # - macOS：通用版 dmg（Intel 和 Apple 芯片共用一个文件）
+# - Linux：AppImage（x64 / ARM64 各一个文件，加上可执行权限即可运行）
 # 在 Actions 页面选择「Single-file Build」→ Run workflow 手动运行，文件在本次运行的 Artifacts 中下载；
 # 填写「发布到 Release」（如 v1.3.0）时，同时上传到这个已存在的 Release
 name: Single-file Build
@@ -29,6 +30,8 @@ jobs:
           - { name: 'Windows x86 (32-bit) portable', os: windows-latest, id: win-ia32,  args: '--win portable --ia32 -c.electronVersion=43.8.13' }
           - { name: 'Windows ARM64 portable',        os: windows-latest, id: win-arm64, args: '--win portable --arm64' }
           - { name: 'macOS Universal dmg',           os: macos-latest,   id: mac-universal, args: '--mac dmg --universal' }
+          - { name: 'Linux x64 AppImage',            os: ubuntu-latest,  id: linux-x64,   args: '--linux AppImage --x64' }
+          - { name: 'Linux ARM64 AppImage',          os: ubuntu-latest,  id: linux-arm64, args: '--linux AppImage --arm64' }
     env:
       # 未配置签名证书：关闭证书自动查找，macOS 使用 ad-hoc 签名
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -62,6 +65,7 @@ jobs:
           path: |
             dist/*.exe
             dist/*.dmg
+            dist/*.AppImage
 
   upload:
     name: Upload to Release

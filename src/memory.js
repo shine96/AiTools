@@ -8,6 +8,8 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const isWin = process.platform === 'win32';
+const isLinux = process.platform === 'linux';
+const fs = require('fs');
 const win = require('./winps');
 
 const run = (cmd, args, opts = {}) => new Promise((resolve) =>
@@ -46,7 +48,24 @@ function statsWin() {
   return { total, used: total - available, cached: null, free: available, available, swapUsed: null };
 }
 
-const stats = () => (isWin ? Promise.resolve(statsWin()) : statsMac());
+// Linux：/proc/meminfo
+//   缓存 = Cached + Buffers + SReclaimable - Shmem（共享内存不能随时释放，算作已使用）
+//   可用 = MemAvailable（内核估算的、不换出就能用的内存）
+function parseMeminfo(text) {
+  const kb = (k) => Number((String(text).match(new RegExp('^' + k + ':\\s+(\\d+)', 'm')) || [])[1] || 0) * 1024;
+  const total = kb('MemTotal') || os.totalmem();
+  const free = kb('MemFree');
+  const cached = Math.max(0, kb('Cached') + kb('Buffers') + kb('SReclaimable') - kb('Shmem'));
+  const available = kb('MemAvailable') || free + cached;
+  const used = Math.max(0, total - free - cached);
+  const swapTotal = kb('SwapTotal');
+  return { total, used, cached, free, available, swapUsed: swapTotal ? swapTotal - kb('SwapFree') : null };
+}
+async function statsLinux() {
+  try { return parseMeminfo(await fs.promises.readFile('/proc/meminfo', 'utf8')); } catch { return statsWin(); }
+}
+
+const stats = () => (isWin ? Promise.resolve(statsWin()) : isLinux ? statsLinux() : statsMac());
 
 // ---------------- 进程列表 ----------------
 // AI 工具及其衍生进程（MCP 服务、Agent CLI、本地模型等）
@@ -103,6 +122,41 @@ const WIN_CRITICAL = new Set(['system', 'registry', 'smss.exe', 'csrss.exe', 'wi
   'ctfmon.exe', 'explorer.exe', 'searchhost.exe', 'startmenuexperiencehost.exe', 'shellexperiencehost.exe', 'runtimebroker.exe',
   'taskhostw.exe', 'conhost.exe', 'audiodg.exe', 'msmpeng.exe', 'securityhealthservice.exe', 'wudfhost.exe', 'dllhost.exe', 'lsm.exe']);
 
+// Linux：直接读取 /proc（ps 的 comm 只有 15 个字符，路径不完整）
+// 当前用户的桌面会话进程（窗口管理器、音频服务等）也算系统进程，不允许结束
+const LINUX_SESSION_RE = /^(systemd|dbus-daemon|dbus-broker|gnome-shell|gnome-session[\w-]*|gnome-keyring-daemon|gsd-[\w-]+|xdg-[\w-]+|Xorg|Xwayland|kwin[\w_-]*|plasmashell|ksmserver|kded\d*|kglobalaccel\d*|xfce4-[\w-]+|xfwm4|xfdesktop|lxqt-[\w-]+|cinnamon[\w-]*|mate-[\w-]+|budgie-[\w-]+|pipewire[\w-]*|wireplumber|pulseaudio|at-spi[\w-]*|ibus[\w-]*|fcitx\d*|gvfs[\w-]*|evolution-[\w-]+|tracker-[\w-]+|goa-[\w-]+|gjs|mutter[\w-]*|sd_[\w-]+|ssh-agent|gpg-agent|polkit[\w-]*|nautilus-desktop|dconf-service|obexd|bluetoothd|gdm[\w-]*|lightdm[\w-]*|sddm[\w-]*)$/;
+const LINUX_SYSTEM_DIR_RE = /^\/(usr\/(lib|libexec|sbin)|sbin|lib|lib64)\//;
+
+async function listRawLinux() {
+  const uid = process.getuid();
+  const out = [];
+  let ids = [];
+  try { ids = (await fs.promises.readdir('/proc')).filter((n) => /^\d+$/.test(n)); } catch { return out; }
+  await Promise.all(ids.map(async (id) => {
+    const dir = '/proc/' + id;
+    try {
+      const [status, cmdline] = await Promise.all([fs.promises.readFile(dir + '/status', 'utf8'), fs.promises.readFile(dir + '/cmdline').catch(() => Buffer.alloc(0))]);
+      const field = (k) => ((status.match(new RegExp('^' + k + ':\\s*(.*)$', 'm')) || [])[1] || '').trim();
+      const args = cmdline.toString('utf8').split('\0').filter(Boolean);
+      if (!args.length) return; // 内核线程
+      let exe = '';
+      try { exe = (await fs.promises.readlink(dir + '/exe')).replace(/ \(deleted\)$/, ''); } catch {}
+      const owner = Number(field('Uid').split(/\s+/)[0]);
+      const name = field('Name');
+      const rss = Number((field('VmRSS').match(/(\d+)/) || [])[1] || 0) * 1024;
+      const exePath = exe || args[0];
+      const base = path.basename(exePath);
+      out.push({
+        pid: Number(id), ppid: Number(field('PPid')), mem: rss, exe: exePath, name: base || name,
+        args: args.slice(1).join(' '),
+        system: owner !== uid || LINUX_SYSTEM_DIR_RE.test(exePath) || LINUX_SESSION_RE.test(name) || LINUX_SESSION_RE.test(base),
+        noAccess: owner !== uid,
+      });
+    } catch {}
+  }));
+  return out;
+}
+
 async function listRawMac() {
   const [a, b] = await Promise.all([
     run('/bin/ps', ['-axww', '-o', 'pid=,ppid=,uid=,rss=,comm=']),
@@ -156,7 +210,7 @@ let lastProcs = new Map(); // pid -> { name, exe }，结束进程时用来核对
 let lastIcons = new Set();
 
 async function listProcesses() {
-  const raw = isWin ? await listRawWin() : await listRawMac();
+  const raw = isWin ? await listRawWin() : isLinux ? await listRawLinux() : await listRawMac();
   const byPid = new Map(raw.map((p) => [p.pid, p]));
   // 本应用自己的进程树，以及启动本应用的父进程链（终端、IDE 等）都不允许结束
   const protectedPids = new Set([process.pid]);
@@ -185,7 +239,9 @@ async function listProcesses() {
     const text = `${p.exe} ${p.args}`;
     if (!p.system && AI_RE.test(text)) e.ai = true;
     // 父进程已经不在了（macOS 上被 launchd 收养，Windows 上父进程 ID 已不存在）的 AI 相关脚本进程，多半是工具退出后没清理干净的残留
-    const parentGone = isWin ? !byPid.has(p.ppid) : p.ppid === 1;
+    // Linux 上孤儿进程会被 systemd（PID 1 或用户的 systemd --user）收养
+    const parent = byPid.get(p.ppid);
+    const parentGone = isWin ? !parent : p.ppid === 1 || (isLinux && !!parent && parent.name === 'systemd');
     if (g.runner && parentGone && AI_RE.test(text)) e.orphan = true;
     if (!e.detail) e.detail = (g.runner ? g.runner + ' ' : '') + (p.args ? p.args : p.exe);
   }
@@ -207,7 +263,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
 
 async function killMac(targets) {
   // 只结束和扫描时一致的进程（PID 可能已被复用）
-  const cur = await listRawMac();
+  const cur = isLinux ? await listRawLinux() : await listRawMac();
   const now = new Map(cur.map((p) => [p.pid, p]));
   const pids = targets.filter((t) => now.get(t.pid) && now.get(t.pid).exe === t.exe).map((t) => t.pid);
   for (const pid of pids) { try { process.kill(pid, 'SIGTERM'); } catch {} }
@@ -339,6 +395,17 @@ async function release() {
     }
     return { ok: false, error: r.stderr.trim().split('\n')[0] || '释放内存失败' };
   }
+  if (isLinux) {
+    // Linux：写回脏页并清空页缓存、目录项和 inode 缓存；pkexec 弹出管理员授权窗口（126 = 取消）
+    const pk = ['/usr/bin/pkexec', '/bin/pkexec'].find((x) => fs.existsSync(x));
+    if (!pk) return { ok: false, error: '没有找到 pkexec，无法获取管理员权限' };
+    const r = await run(pk, ['/bin/sh', '-c', 'sync; echo 3 > /proc/sys/vm/drop_caches'], { timeout: 180000 });
+    if (r.code === 126) return { ok: false, canceled: true };
+    if (r.code) return { ok: false, error: r.stderr.trim() || '释放内存失败' };
+    await sleep(500);
+    const after = await stats();
+    return { ok: true, mode: 'drop_caches', before, after, freed: Math.max(0, after.free - before.free), note: '已清空系统的文件缓存' };
+  }
   // macOS：purge 需要管理员权限，由系统弹出密码框
   const r = await run('/usr/bin/osascript', ['-e', 'do shell script "/usr/sbin/purge" with administrator privileges'], { timeout: 180000 });
   if (r.code) {
@@ -350,4 +417,4 @@ async function release() {
   return { ok: true, mode: 'purge', before, after, freed: Math.max(0, after.free - before.free), note: '已清空系统磁盘缓存' };
 }
 
-module.exports = { stats, listProcesses, killGroups, release, iconAllowed, _test: { scriptLabel, groupKey, winReleaseScript, AI_RE } };
+module.exports = { stats, listProcesses, killGroups, release, iconAllowed, _test: { parseMeminfo, listRawLinux, scriptLabel, groupKey, winReleaseScript, AI_RE } };

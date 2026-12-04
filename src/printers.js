@@ -16,6 +16,15 @@ const dgram = require('dgram');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const isWin = process.platform === 'win32';
+const isMac = process.platform === 'darwin';
+// CUPS 命令的位置（macOS 固定在 /usr/bin、/usr/sbin；Linux 发行版各不相同）
+function cupsBin(name) {
+  for (const d of ['/usr/sbin', '/usr/bin', '/sbin', '/bin', '/usr/local/sbin', '/usr/local/bin']) {
+    const p = path.join(d, name);
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
 const win = require('./winps');
 
 const run = (cmd, args, opts = {}) => new Promise((resolve) =>
@@ -276,7 +285,7 @@ async function scan({ ip, mask }, onProgress = () => {}, signal) {
   }
   await Promise.all(Array.from({ length: Math.min(128, total) }, worker));
   if (signal && signal.aborted) return { canceled: true };
-  if (!isWin && !open.size && total > 8 && unreachable >= total * PORTS.length * 0.9 && Date.now() - t0 < 5000) {
+  if (isMac && !open.size && total > 8 && unreachable >= total * PORTS.length * 0.9 && Date.now() - t0 < 5000) {
     return { error: '无法访问局域网：请在「系统设置 → 隐私与安全性 → 本地网络」中允许 AiTools 访问本地网络，然后重新扫描', permission: true };
   }
   onProgress({ pct: 85, next: 99, text: `发现 ${open.size} 台可能的打印机，正在识别型号…` });
@@ -301,7 +310,8 @@ $ports = @{}; Get-PrinterPort -ErrorAction SilentlyContinue | ForEach-Object { $
     return win.parseJson(r.stdout).map((p) => ({ name: p.name, driver: p.driver,
       host: p.host || ((String(p.port || '').match(/(\d+\.\d+\.\d+\.\d+)/) || [])[1]) || '' }));
   }
-  const r = await run('/usr/bin/lpstat', ['-v']);
+  if (!cupsBin('lpstat')) return [];
+  const r = await run(cupsBin('lpstat'), ['-v']);
   return r.stdout.split('\n').map((l) => l.match(/^device for (.+?):\s*(\S+)/)).filter(Boolean)
     .map((m) => ({ name: m[1], uri: m[2], host: (m[2].match(/\/\/(?:[^@/]*@)?(\d+\.\d+\.\d+\.\d+)/) || [])[1] || '' }));
 }
@@ -391,7 +401,8 @@ function osScore(label) {
     if (/64/.test(s) || /32位\/64位|32\/64/.test(s) || !/32位|32-?BIT|X86/.test(s)) sc += 1;
     return sc;
   }
-  return /MAC|苹果|OS ?X/.test(s) ? 5 : -10;
+  if (isMac) return /MAC|苹果|OS ?X/.test(s) ? 5 : -10;
+  return /LINUX|UBUNTU|DEBIAN|\.DEB|\.RPM/.test(s) ? 5 : -10;
 }
 
 // 按打印机型号在驱动天空查找驱动：返回候选页面及其下载项（按匹配度排序）
@@ -506,8 +517,8 @@ $names = @(); foreach ($i in $infs) { $names += ([regex]::Matches((Get-Content -
     if (j.error) return { error: j.error };
     return { ok: true, mode: 'exe', code: j.code };
   }
-  // macOS：.pkg 用「安装器」打开，.dmg 挂载后由用户安装
-  const r = await run('/usr/bin/open', [d.file]);
+  // macOS：.pkg 用「安装器」打开，.dmg 挂载后由用户安装；Linux：交给系统默认程序打开
+  const r = isMac ? await run('/usr/bin/open', [d.file]) : await run('xdg-open', [d.file]);
   return r.code ? { error: r.stderr.trim() || '无法打开安装包' } : { ok: true, mode: 'open' };
 }
 
@@ -517,7 +528,8 @@ async function installedDrivers() {
     const r = await win.ps('@(Get-PrinterDriver -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) | ConvertTo-Json -Compress', 60000);
     return win.parseJson(r.stdout).map(String);
   }
-  const r = await run('/usr/sbin/lpinfo', ['-m'], { timeout: 120000 });
+  if (!cupsBin('lpinfo')) return [];
+  const r = await run(cupsBin('lpinfo'), ['-m'], { timeout: 120000 });
   return r.stdout.split('\n').map((l) => { const i = l.indexOf(' '); return i > 0 ? { ppd: l.slice(0, i), name: l.slice(i + 1).trim() } : null; }).filter(Boolean);
 }
 
@@ -538,7 +550,7 @@ async function driverChoices(printerId) {
   const model = p.model || p.name;
   const near = all.map((d) => ({ ...d, score: matchScore(model, d.name) + (p.vendor && d.name.toLowerCase().startsWith(p.vendor.toLowerCase()) ? 0.1 : 0) }))
     .filter((d) => d.score > 0).sort((a, b) => b.score - a.score).slice(0, 30);
-  const genericRe = isWin ? /^Microsoft (PS|PCL6|XPS) Class Driver$|^Generic \/ Text Only$|^Microsoft IPP Class Driver$/i : /^drv:\/\/\/sample\.drv\/(generic|generpcl)\.ppd$|^everywhere$/;
+  const genericRe = isWin ? /^Microsoft (PS|PCL6|XPS) Class Driver$|^Generic \/ Text Only$|^Microsoft IPP Class Driver$/i : /^drv:\/\/\/sample\.drv\/(generic|generpcl)\.ppd$|^everywhere$|^drv:\/\/\/cupsfilters\.drv\/pwgrast\.ppd$|Generic-PostScript_Printer-Postscript\.ppd|Generic-PCL_6_PCL_XL_Printer-pxlcolor\.ppd/;
   const generic = all.filter((d) => genericRe.test(isWin ? d.name : d.id) && !near.some((n) => n.id === d.id)).map((d) => ({ ...d, generic: true }));
   return [...near, ...generic];
 }
@@ -558,12 +570,21 @@ async function addPrinter(printerId, { driver = 'auto', name } = {}) {
 async function addMac(p, display, driver) {
   const qname = cupsName(display);
   const lp = async (args) => {
-    let r = await run('/usr/sbin/lpadmin', args, { timeout: 120000 });
-    if (r.code && /forbidden|not authorized|权限|Unauthorized/i.test(r.stderr)) {
+    const lpadmin = cupsBin('lpadmin');
+    if (!lpadmin) return { error: '没有找到 CUPS 打印服务（lpadmin）。请先安装 cups，例如：sudo apt install cups' };
+    let r = await run(lpadmin, args, { timeout: 120000 });
+    if (r.code && /forbidden|not authorized|权限|Unauthorized|lpadmin group/i.test(r.stderr)) {
       // 当前用户没有管理打印机的权限，改为请求管理员授权
-      const cmd = ['/usr/sbin/lpadmin', ...args].map((a) => "'" + a.replace(/'/g, "'\\''") + "'").join(' ');
-      r = await run('/usr/bin/osascript', ['-e', `do shell script ${JSON.stringify(cmd)} with administrator privileges`], { timeout: 180000 });
-      if (r.code && /-128/.test(r.stderr)) return { canceled: true };
+      if (isMac) {
+        const cmd = [lpadmin, ...args].map((a) => "'" + a.replace(/'/g, "'\\''") + "'").join(' ');
+        r = await run('/usr/bin/osascript', ['-e', `do shell script ${JSON.stringify(cmd)} with administrator privileges`], { timeout: 180000 });
+        if (r.code && /-128/.test(r.stderr)) return { canceled: true };
+      } else {
+        const pk = ['/usr/bin/pkexec', '/bin/pkexec'].find((x) => fs.existsSync(x));
+        if (!pk) return { error: '没有权限管理打印机，也没有找到 pkexec。请把当前用户加入 lpadmin 组后重试' };
+        r = await run(pk, [lpadmin, ...args], { timeout: 180000 });
+        if (r.code === 126) return { canceled: true };
+      }
     }
     return r.code ? { error: (r.stderr || r.stdout).trim() || 'lpadmin 失败' } : { ok: true };
   };

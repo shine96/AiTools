@@ -39,6 +39,15 @@ function pickAssets(assets) {
     return { install: a, manual: a };
   }
   if (process.platform === 'darwin') return { install: find(`mac-${arch}.zip`), manual: find(`mac-${arch}.dmg`) };
+  if (process.platform === 'linux') {
+    // 打包工具对架构的叫法不统一（x64 / x86_64 / amd64，arm64 / aarch64），都认
+    const names = arch === 'x64' ? ['x64', 'x86_64', 'amd64'] : arch === 'arm64' ? ['arm64', 'aarch64'] : [arch];
+    const pick = (ext) => names.map((n) => find(`linux-${n}.${ext}`)).find(Boolean) || null;
+    const appImage = pick('AppImage');
+    const deb = pick('deb');
+    // AppImage 版本可以自动替换；deb 安装的版本给出新的 deb 包手动安装
+    return { install: appImage, manual: process.env.APPIMAGE ? appImage : deb || appImage };
+  }
   return { install: null, manual: null };
 }
 
@@ -46,6 +55,13 @@ function pickAssets(assets) {
 async function autoInstallBlocker() {
   if (!app.isPackaged) return '开发模式下不支持自动安装';
   if (process.platform === 'win32') return null;
+  if (process.platform === 'linux') {
+    const target = process.env.APPIMAGE;
+    if (!target) return '通过软件包（deb）安装的版本请下载新的安装包后安装';
+    try { await fsp.access(target, fs.constants.W_OK); await fsp.access(path.dirname(target), fs.constants.W_OK); }
+    catch { return '没有权限替换当前的 AppImage 文件'; }
+    return null;
+  }
   if (process.platform !== 'darwin') return '当前系统不支持自动安装';
   const bundle = macBundlePath();
   if (!bundle.endsWith('.app')) return '无法定位应用位置';
@@ -176,6 +192,16 @@ async function install() {
     ].join('; ');
     spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
       '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } else if (process.platform === 'linux') {
+    // AppImage：本进程退出后，用新文件替换原 AppImage（先复制到同目录再改名，替换失败时保留原文件），然后重新启动
+    const target = process.env.APPIMAGE;
+    const tmp = target + '.new-' + Date.now();
+    const script = [
+      `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done`,
+      `if cp ${shq(file)} ${shq(tmp)} && chmod +x ${shq(tmp)} && mv -f ${shq(tmp)} ${shq(target)}; then :; else rm -f ${shq(tmp)}; fi`,
+      `nohup ${shq(target)} >/dev/null 2>&1 &`,
+    ].join('\n');
+    spawn('/bin/bash', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
   } else {
     // macOS：先在临时目录解压并确认新 .app 完整，再交给后台脚本在本进程退出后替换
     const stage = path.join(path.dirname(file), 'stage-' + downloaded.version);

@@ -83,9 +83,9 @@ api.env().then((e) => {
   document.body.classList.toggle('overlay-titlebar', e.platform !== 'darwin');
   const isWin = e.platform === 'win32';
   $('#envInfo').textContent = `${isWin ? 'Windows' : e.platform === 'darwin' ? 'macOS' : 'Linux'} · v${e.version}`;
-  const tn = isWin ? '回收站' : '废纸篓';
+  const tn = e.platform === 'darwin' ? '废纸篓' : '回收站';
   $('#trashName').textContent = tn; $$('.trashName2').forEach((x) => (x.textContent = tn));
-  $('#appSearch').placeholder = isWin ? '搜索名称 / 发行商' : '搜索名称 / Bundle ID';
+  $('#appSearch').placeholder = isWin ? '搜索名称 / 发行商' : e.platform === 'linux' ? '搜索名称 / 软件包' : '搜索名称 / Bundle ID';
 });
 
 api.onProgress((p) => {
@@ -424,7 +424,7 @@ async function uninstallFlow(list) {
     </div>`).join('');
   const sysList = list.filter((a) => a.system);
   const warn = sysList.length ? `<div class="sys-warn">${icon('warn')}<div><b>其中 ${sysList.length} 个是系统应用或系统组件</b>：${sysList.map((a) => esc(a.name)).join('、')}。卸载后可能导致相关系统功能无法使用，请确认你知道它的用途。</div></div>` : '';
-  const extra = isWin ? '<label class="check"><input type="checkbox" id="silent" checked /> 静默卸载（尽量跳过卸载向导）</label>' : '<span style="color:var(--dim);font-size:12px">应用和残留将移到废纸篓</span>';
+  const extra = isWin ? '<label class="check"><input type="checkbox" id="silent" checked /> 静默卸载（尽量跳过卸载向导）</label>' : (ENV.platform === 'linux' ? '<span style="color:var(--dim);font-size:12px">软件包通过包管理器卸载（需要管理员授权），残留文件移到回收站</span>' : '<span style="color:var(--dim);font-size:12px">应用和残留将移到废纸篓</span>');
   const ok = await modal({ title: `卸载 ${list.length} 个软件`, body: warn + body, extra, ok: list.length > 1 ? '一键卸载全部' : '卸载' });
   if (!ok) return;
   const silent = isWin ? $('#silent').checked : true;
@@ -825,7 +825,7 @@ async function driverFlow(p, name, reason) {
   const pickHtml = choices.length ? `<div style="margin-top:14px"><label class="check"><input type="radio" name="drv" value="local" ${anyFit ? '' : 'checked'}>改用电脑上已安装的驱动</label>
       <select id="prPick" class="select pr-pick">${choices.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.generic ? '（通用驱动）' : ''}</option>`).join('')}</select></div>` : '';
   const body = `<div class="pr-note">${esc(reason)}。${results.length
-      ? (ENV.platform === 'win32' ? '下面是在驱动天空（www.drvsky.com）找到的驱动，选择一个下载安装：' : '驱动天空主要提供 Windows 驱动，下面的驱动大多不适用于 macOS；建议改用已安装的通用驱动，或到打印机厂商官网下载 macOS 驱动。')
+      ? (ENV.platform === 'win32' ? '下面是在驱动天空（www.drvsky.com）找到的驱动，选择一个下载安装：' : `驱动天空主要提供 Windows 驱动，下面的驱动大多不适用于 ${ENV.platform === 'linux' ? 'Linux' : 'macOS'}；建议改用已安装的通用驱动，或到打印机厂商官网下载 ${ENV.platform === 'linux' ? 'Linux' : 'macOS'} 驱动。`)
       : (found && found.error ? esc(found.error) : '在驱动天空没有找到这个型号的驱动。')}</div>${drvHtml}${pickHtml}`;
   if (!results.length && !choices.length) { await modal({ title: '没有找到驱动', body, ok: '', cancel: '关闭' }); return; }
   $('#mBody').onclick = (e) => { const b = e.target.closest('[data-page]'); if (b) api.prOpenPage(b.dataset.page); };

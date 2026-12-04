@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, nativeTheme, screen, clipboard } = require('electron');
 const path = require('path');
 const junk = require('./src/junk');
-const appsImpl = process.platform === 'win32' ? require('./src/apps-win') : require('./src/apps-mac');
+const appsImpl = process.platform === 'win32' ? require('./src/apps-win') : process.platform === 'linux' ? require('./src/apps-linux') : require('./src/apps-mac');
 
 let win;
 let lastApps = [];          // 最近一次扫描的应用列表（卸载时以此为准，不信任渲染进程传来的数据）
@@ -64,6 +64,18 @@ ipcMain.handle('apps:sizes', async (_e, ids) => {
 ipcMain.handle('apps:icon', async (_e, id) => {
   const a = lastApps.find((x) => x.id === id);
   if (!a) return null;
+  if (process.platform === 'linux') {
+    // Linux：图标是扫描时从图标主题中找到的 png / svg 文件
+    if (!a.icon) return null;
+    try {
+      if (/\.svg$/i.test(a.icon)) {
+        const buf = await require('fs').promises.readFile(a.icon);
+        return buf.length < 2 * 1024 * 1024 ? 'data:image/svg+xml;base64,' + buf.toString('base64') : null;
+      }
+      const img = nativeImage.createFromPath(a.icon);
+      return img.isEmpty() ? null : img.resize({ width: 64, height: 64, quality: 'best' }).toDataURL();
+    } catch { return null; }
+  }
   const target = process.platform === 'win32' ? (a.icon || '') : a.location;
   if (!target) return null;
   try {

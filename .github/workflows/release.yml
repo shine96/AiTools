@@ -1,5 +1,5 @@
 # 自动编译并发布安装包
-# - 推送 v* 标签（如 v1.0.0）：编译全部 6 个版本，并创建 GitHub Release 上传安装包
+# - 推送 v* 标签（如 v1.0.0）：编译全部版本（Windows、macOS、Linux），并创建 GitHub Release 上传安装包
 # - 手动运行（Actions 页面 Run workflow）：只编译，安装包在本次运行的 Artifacts 中下载
 name: Build & Release
 
@@ -25,6 +25,9 @@ jobs:
           - { name: 'Windows ARM64',          os: windows-latest, platform: win, arch: arm64 }
           - { name: 'macOS Intel',            os: macos-latest,   platform: mac, arch: x64 }
           - { name: 'macOS Apple Silicon (M)', os: macos-latest,  platform: mac, arch: arm64 }
+          # Linux：AppImage（免安装）+ deb；ARM64 在 x64 机器上交叉打包（没有原生模块，只需打包）
+          - { name: 'Linux x64',              os: ubuntu-latest,  platform: linux, arch: x64 }
+          - { name: 'Linux ARM64',            os: ubuntu-latest,  platform: linux, arch: arm64 }
     env:
       # 未配置签名证书：关闭证书自动查找，macOS 使用 ad-hoc 签名
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -57,6 +60,8 @@ jobs:
             dist/*.exe
             dist/*.dmg
             dist/*.zip
+            dist/*.AppImage
+            dist/*.deb
 
   release:
     name: Publish GitHub Release

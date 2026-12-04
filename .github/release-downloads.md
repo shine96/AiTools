@@ -7,6 +7,8 @@
 | Windows ARM64（骁龙等） | `AiTools-*-win-arm64-setup.exe` | `AiTools-*-win-arm64-portable.exe` |
 | macOS Apple 芯片（M1/M2/M3/M4…） | `AiTools-*-mac-arm64.dmg` | `AiTools-*-mac-arm64.zip` |
 | macOS Intel 芯片 | `AiTools-*-mac-x64.dmg` | `AiTools-*-mac-x64.zip` |
+| Linux x64 | `AiTools-*-linux-amd64.deb` | `AiTools-*-linux-x86_64.AppImage` |
+| Linux ARM64 | `AiTools-*-linux-arm64.deb` | `AiTools-*-linux-arm64.AppImage` |
 
 ## 首次打开提示
 
@@ -15,3 +17,4 @@
 - **macOS**：把应用拖进「应用程序」后，如果提示「已损坏」或「无法验证开发者」，在终端运行：
   `xattr -cr "/Applications/AiTools.app"`
   然后再打开；也可以在「系统设置 → 隐私与安全性」里点「仍要打开」。
+- **Linux**：deb 包用 `sudo apt install ./AiTools-*.deb` 安装；AppImage 先 `chmod +x` 再运行，Ubuntu 24.04 及以上如果打不开，可以加 `--no-sandbox` 启动或改用 deb 包。

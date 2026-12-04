@@ -1,0 +1,81 @@
+# 打包 Linux 版本
+# - 在 Actions 页面选择「Linux Build」→ Run workflow 手动运行，安装包在本次运行的 Artifacts 中下载
+# - 改动 Linux 相关代码时（推送到 main 或提交 Pull Request）自动打包一次，检查能否正常打包
+# 正式发布时，Linux 安装包由 Build & Release（推送 v* 标签）一起编译并上传到 Release
+#
+# 产物：
+#   AppImage —— 单个文件，免安装，加上可执行权限即可运行，支持应用内自动更新
+#   deb      —— Debian / Ubuntu / 统信 UOS / 深度 Deepin / Linux Mint 等
+#   rpm      —— Fedora / RHEL / openSUSE 等（可选）
+#   tar.gz   —— 解压即用（可选）
+name: Linux Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: '打包格式（空格分隔：AppImage deb rpm tar.gz）'
+        required: false
+        default: 'AppImage deb'
+  push:
+    branches: [main]
+    paths:
+      - 'src/apps-linux.js'
+      - 'src/hardware.js'
+      - 'src/memory.js'
+      - 'src/printers.js'
+      - 'src/updater.js'
+      - 'package.json'
+      - '.github/workflows/linux.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'package.json'
+      - '.github/workflows/linux.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      # rpm 需要 rpmbuild
+      - name: Install packaging tools
+        if: contains(inputs.targets, 'rpm')
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check Linux modules load
+        run: node -e "for (const m of ['apps-linux','memory','hardware','printers']) require('./src/' + m); console.log('ok')"
+
+      - name: Build
+        shell: bash
+        env:
+          TARGETS: ${{ inputs.targets || 'AppImage deb' }}
+        run: npx electron-builder --linux $TARGETS --${{ matrix.arch }} --publish never
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/*.tar.gz

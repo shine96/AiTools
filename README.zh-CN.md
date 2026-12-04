@@ -6,7 +6,7 @@
 
 **清理 AI 编程工具留下的垃圾文件，一键卸载软件。**
 
-macOS · Windows
+macOS · Windows · Linux
 
 [English](README.md) · **简体中文** · [日本語](README.ja.md)
 
@@ -85,6 +85,8 @@ AiTools 会找出这些文件，说明每一项是什么，由你决定删哪些
 | Windows ARM64 | `AiTools-<版本>-win-arm64-setup.exe` | `AiTools-<版本>-win-arm64-portable.exe` |
 | macOS Apple 芯片（M1–M4） | `AiTools-<版本>-mac-arm64.dmg` | `AiTools-<版本>-mac-arm64.zip` |
 | macOS Intel 芯片 | `AiTools-<版本>-mac-x64.dmg` | `AiTools-<版本>-mac-x64.zip` |
+| Linux x64 | `AiTools-<版本>-linux-amd64.deb` | `AiTools-<版本>-linux-x86_64.AppImage` |
+| Linux ARM64 | `AiTools-<版本>-linux-arm64.deb` | `AiTools-<版本>-linux-arm64.AppImage` |
 
 ### 首次打开
 
@@ -102,6 +104,24 @@ AiTools 会找出这些文件，说明每一项是什么，由你决定删哪些
   ```
 
   也可以在「系统设置 → 隐私与安全性」里点「仍要打开」。
+
+### Linux
+
+- **deb**（Debian、Ubuntu、Linux Mint、深度 Deepin、统信 UOS 等）：用 `sudo apt install ./AiTools-<版本>-linux-amd64.deb` 安装，然后在应用菜单里打开 **AiTools**。
+- **AppImage**（任意发行版）：加上可执行权限后直接运行。AppImage 版可以在应用内自动更新。
+
+  ```bash
+  chmod +x AiTools-<版本>-linux-x86_64.AppImage
+  ./AiTools-<版本>-linux-x86_64.AppImage
+  ```
+
+- 如果在 Ubuntu 24.04 及以上版本中 AppImage 打不开、并提示 sandbox，请改用 deb 包，或加上 `--no-sandbox` 参数启动。较老的系统可能还需要安装 `libfuse2`（`sudo apt install libfuse2`）。
+- 卸载软件包、释放内存、添加打印机等会改动系统的操作，会通过系统的授权窗口（polkit）请你输入密码。
+- Linux 上：
+  - 软件管理列出应用菜单中的应用，包括 deb / rpm / pacman 软件包、Flatpak、Snap 和 AppImage。
+  - 桌面环境的核心组件不能卸载。
+  - 释放内存会清空系统的文件缓存。
+  - 添加打印机需要 CUPS（`sudo apt install cups`）。驱动天空没有 Linux 驱动，请使用免驱方式或系统里已安装的驱动。
 
 ## 使用方法
 
@@ -220,7 +240,7 @@ macOS 上第一次扫描时，需要允许 AiTools 访问「本地网络」（�
 标题：[New Tool] 工具名称
 
 **工具：** 名称和链接
-**系统：** macOS / Windows
+**系统：** macOS / Windows / Linux
 **文件存放位置：** 例如 ~/.toolname/cache、%APPDATA%\ToolName\logs
 **这些文件是什么：** 缓存 / 日志 / 会话记录 / ...
 **能否安全删除：** 删掉后工具会不会自己重建？

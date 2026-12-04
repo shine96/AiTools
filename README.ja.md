@@ -6,7 +6,7 @@
 
 **AI コーディングエージェントが残した不要ファイルを片付け、アプリをワンクリックでアンインストール。**
 
-macOS · Windows
+macOS · Windows · Linux
 
 [English](README.md) · [中国語（簡体字）](README.zh-CN.md) · **日本語**
 
@@ -85,6 +85,8 @@ AiTools はこうしたファイルを見つけて、それぞれが何なのか
 | Windows ARM64 | `AiTools-<ver>-win-arm64-setup.exe` | `AiTools-<ver>-win-arm64-portable.exe` |
 | macOS Apple シリコン（M1〜M4） | `AiTools-<ver>-mac-arm64.dmg` | `AiTools-<ver>-mac-arm64.zip` |
 | macOS Intel | `AiTools-<ver>-mac-x64.dmg` | `AiTools-<ver>-mac-x64.zip` |
+| Linux x64 | `AiTools-<ver>-linux-amd64.deb` | `AiTools-<ver>-linux-x86_64.AppImage` |
+| Linux ARM64 | `AiTools-<ver>-linux-arm64.deb` | `AiTools-<ver>-linux-arm64.AppImage` |
 
 ### 初回起動
 
@@ -102,6 +104,24 @@ AiTools はこうしたファイルを見つけて、それぞれが何なのか
   ```
 
   「システム設定 → プライバシーとセキュリティ」の「このまま開く」から許可することもできます。
+
+### Linux
+
+- **deb**（Debian、Ubuntu、Linux Mint、deepin、UOS など）：`sudo apt install ./AiTools-<ver>-linux-amd64.deb` でインストールし、アプリメニューから **AiTools** を開きます。
+- **AppImage**（どのディストリビューションでも可）：実行権限を付けてそのまま実行します。AppImage 版はアプリ内で自動更新できます。
+
+  ```bash
+  chmod +x AiTools-<ver>-linux-x86_64.AppImage
+  ./AiTools-<ver>-linux-x86_64.AppImage
+  ```
+
+- Ubuntu 24.04 以降で AppImage が起動せず、sandbox に関するメッセージが出る場合は、deb パッケージを使うか、`--no-sandbox` を付けて起動してください。古いシステムでは `libfuse2` も必要な場合があります（`sudo apt install libfuse2`）。
+- パッケージのアンインストール、メモリの解放、プリンタの追加など、システムを変更する操作では、システムの認証ウィンドウ（polkit）でパスワードを求められます。
+- Linux では：
+  - ソフトウェア管理には、アプリメニューにあるアプリ（deb / rpm / pacman パッケージ、Flatpak、Snap、AppImage）が表示されます。
+  - デスクトップ環境の中核コンポーネントはアンインストールできません。
+  - メモリの解放では、システムのファイルキャッシュを消去します。
+  - プリンタの追加には CUPS が必要です（`sudo apt install cups`）。DriverSky には Linux 用ドライバがないため、ドライバ不要の印刷か、システムにインストール済みのドライバを使ってください。
 
 ## 使い方
 
@@ -224,7 +244,7 @@ AiTools は起動するたびに GitHub で新しいバージョンを確認し�
 タイトル：[New Tool] ツール名
 
 **ツール：** 名前とリンク
-**OS：** macOS / Windows
+**OS：** macOS / Windows / Linux
 **ファイルの保存場所：** 例：~/.toolname/cache、%APPDATA%\ToolName\logs
 **ファイルの中身：** キャッシュ / ログ / セッション履歴 / ...
 **安全に削除できるか：** 削除するとツールが自動で作り直すか

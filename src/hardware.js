@@ -493,9 +493,262 @@ function screenProps(scr) {
     ['缩放', Math.round(scr.scaleFactor * 100) + '%'], ['色深', scr.colorDepth ? scr.colorDepth + ' 位' : ''], ['内置屏', scr.internal ? '是' : '']];
 }
 
+
+// ---------------- Linux ----------------
+// 读取 /sys、/proc 和常见命令（lscpu、lsblk、lspci、udevadm），读不到的项目跳过；不需要管理员权限
+const fsp = require('fs').promises;
+const pathM = require('path');
+const readSys = (p) => fsp.readFile(p, 'utf8').then((s) => s.replace(/\0/g, '').trim()).catch(() => '');
+const runC = (cmd, args, timeout) => new Promise((resolve) =>
+  execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024, timeout: timeout || 30000, env: { ...process.env, LC_ALL: 'C' } },
+    (err, stdout) => resolve(err && !stdout ? '' : String(stdout || ''))));
+const ls = (d) => fsp.readdir(d).catch(() => []);
+const link = (p) => fsp.readlink(p).then((x) => pathM.basename(x)).catch(() => '');
+
+async function linuxNet() {
+  const out = [];
+  for (const n of await ls('/sys/class/net')) {
+    if (n === 'lo') continue;
+    const d = '/sys/class/net/' + n;
+    const devLink = await fsp.readlink(d + '/device').catch(() => '');
+    if (!devLink) continue; // 只列出真实硬件（跳过 docker、虚拟网桥、VPN 等）
+    const dev = pathM.resolve(d, devLink);
+    const bus = await link(dev + '/subsystem');
+    out.push({ name: n, wireless: !!(await ls(d + '/wireless')).length || !!(await ls(d + '/phy80211')).length,
+      mac: await readSys(d + '/address'), speed: await readSys(d + '/speed'), state: await readSys(d + '/operstate'),
+      driver: await link(dev + '/driver'), bus, slot: pathM.basename(dev),
+      usbProduct: bus === 'usb' ? await readSys(pathM.join(dev, '..', 'product')) : '', usbMaker: bus === 'usb' ? await readSys(pathM.join(dev, '..', 'manufacturer')) : '' });
+  }
+  const bt = [];
+  for (const h of await ls('/sys/class/bluetooth')) {
+    if (!/^hci\d+$/.test(h)) continue;
+    const devLink = await fsp.readlink('/sys/class/bluetooth/' + h + '/device').catch(() => '');
+    const dev = devLink ? pathM.resolve('/sys/class/bluetooth/' + h, devLink) : '';
+    bt.push({ name: h, product: dev ? await readSys(pathM.join(dev, '..', 'product')) : '', maker: dev ? await readSys(pathM.join(dev, '..', 'manufacturer')) : '',
+      slot: dev ? pathM.basename(dev) : '', bus: dev ? await link(dev + '/subsystem') : '' });
+  }
+  return { nics: out, bt };
+}
+
+async function linuxDrm() {
+  const mons = [], cards = [];
+  for (const n of await ls('/sys/class/drm')) {
+    const d = '/sys/class/drm/' + n;
+    if (/^card\d+$/.test(n)) {
+      const devLink = await fsp.readlink(d + '/device').catch(() => '');
+      cards.push({ card: n, slot: devLink ? pathM.basename(devLink) : '', vram: Number(await readSys(d + '/device/mem_info_vram_total')) || 0,
+        driver: await link(d + '/device/driver') });
+    } else if (/^card\d+-/.test(n)) {
+      const status = await readSys(d + '/status');
+      if (status !== 'connected') continue;
+      const edid = await fsp.readFile(d + '/edid').catch(() => null);
+      mons.push({ conn: n.replace(/^card\d+-/, ''), edid: edid && edid.length >= 128 ? edid.toString('hex') : '' });
+    }
+  }
+  return { mons, cards };
+}
+
+async function linuxBattery() {
+  const out = [];
+  for (const n of await ls('/sys/class/power_supply')) {
+    const d = '/sys/class/power_supply/' + n;
+    if ((await readSys(d + '/type')) !== 'Battery' || (await readSys(d + '/scope')) === 'Device') continue;
+    const f = {};
+    for (const k of ['manufacturer', 'model_name', 'serial_number', 'technology', 'capacity', 'cycle_count', 'status',
+      'energy_full_design', 'energy_full', 'charge_full_design', 'charge_full', 'voltage_min_design']) f[k] = await readSys(d + '/' + k);
+    out.push({ name: n, ...f });
+  }
+  return out;
+}
+
+const LINUX_DMI = ['sys_vendor', 'product_name', 'product_version', 'product_family', 'board_vendor', 'board_name', 'board_version', 'bios_vendor', 'bios_version', 'bios_date', 'chassis_type'];
+
+async function collectLinux(onProgress, displays) {
+  const tasks = [
+    ['dmi', async () => { const o = {}; for (const k of LINUX_DMI) o[k] = await readSys('/sys/class/dmi/id/' + k); return o; }],
+    ['os', async () => ({ release: await readSys('/etc/os-release'), kernel: os.release(), host: os.hostname(), arch: os.arch(),
+      desktop: process.env.XDG_CURRENT_DESKTOP || '', session: process.env.XDG_SESSION_TYPE || '' })],
+    ['lscpu', () => runC('lscpu', [])],
+    ['cpuinfo', () => readSys('/proc/cpuinfo')],
+    ['meminfo', () => readSys('/proc/meminfo')],
+    ['udevmem', () => runC('udevadm', ['info', '-q', 'property', '-p', '/sys/class/dmi/id'])],
+    ['lsblk', () => runC('lsblk', ['-J', '-b', '-o', 'NAME,TYPE,MODEL,VENDOR,SIZE,ROTA,TRAN,SERIAL,REV,MOUNTPOINT,FSTYPE,LABEL,FSAVAIL,FSSIZE'])],
+    ['lspci', () => runC('lspci', ['-vmm', '-D', '-k'])],
+    ['nvidia', () => runC('nvidia-smi', ['--query-gpu=pci.bus_id,name,memory.total,driver_version', '--format=csv,noheader,nounits'], 15000)],
+    ['drm', linuxDrm],
+    ['net', linuxNet],
+    ['battery', linuxBattery],
+    ['asound', () => readSys('/proc/asound/cards')],
+  ];
+  const data = {};
+  let done = 0;
+  await Promise.all(tasks.map(async ([k, fn]) => {
+    try { data[k] = await fn(); } catch { data[k] = null; }
+    done++;
+    onProgress && onProgress({ done, total: tasks.length, current: k });
+  }));
+  return buildLinux(data, displays || []);
+}
+
+// lspci -vmm 的输出：空行分隔的设备块
+function parseLspci(text) {
+  return String(text || '').split(/\n\s*\n/).map((b) => {
+    const o = {};
+    for (const line of b.split('\n')) { const m = line.match(/^(\w+):\s*(.*)$/); if (m && !(m[1] in o)) o[m[1]] = m[2].trim(); }
+    return o;
+  }).filter((o) => o.Slot);
+}
+const kv = (text) => { const o = {}; for (const line of String(text || '').split('\n')) { const i = line.indexOf(':'); if (i > 0) o[line.slice(0, i).trim()] = line.slice(i + 1).trim(); } return o; };
+const shortVendor = (v) => clean(v).replace(/\s*\[.*?\]\s*/g, ' ').replace(/,? (Inc|Corporation|Corp|Co\., Ltd|Ltd|Technology|Semiconductor Co|Electronics Co)\.?\b.*$/i, '').trim();
+const LINUX_CHASSIS = { 3: '台式机', 4: '台式机', 6: '台式机', 7: '台式机', 8: '便携式', 9: '笔记本', 10: '笔记本', 13: '一体机', 14: '笔记本', 30: '平板', 31: '二合一', 32: '二合一', 35: '迷你主机', 36: '迷你主机' };
+const LINUX_CONN = { DP: 'DisplayPort', eDP: '内置屏（eDP）', 'HDMI-A': 'HDMI', DVI: 'DVI', 'DVI-D': 'DVI', 'DVI-I': 'DVI', VGA: 'VGA', LVDS: '内置屏（LVDS）', DSI: '内置屏（DSI）', 'USB-C': 'USB-C', Virtual: '虚拟' };
+
+function buildLinux(d, displays) {
+  const cats = [];
+  const dmi = d.dmi || {};
+  const osd = d.os || {};
+  const osrel = {};
+  for (const line of String(osd.release || '').split('\n')) { const m = line.match(/^(\w+)=("?)(.*)\2$/); if (m) osrel[m[1]] = m[3]; }
+  cats.push({ id: 'system', title: '设备', items: [{
+    title: [shortVendor(dmi.sys_vendor), clean(dmi.product_family && !dmi.product_name.includes(dmi.product_family) ? dmi.product_family : ''), clean(dmi.product_name)].filter(Boolean).join(' ') || osd.host || 'Linux',
+    subtitle: clean(dmi.product_version),
+    props: P(['厂商', dmi.sys_vendor], ['型号', dmi.product_name], ['版本', dmi.product_version], ['类型', LINUX_CHASSIS[Number(dmi.chassis_type)] || ''],
+      ['主板', [dmi.board_vendor, dmi.board_name, dmi.board_version].map(clean).filter(Boolean).join(' ')], ['BIOS', [dmi.bios_vendor, dmi.bios_version].map(clean).filter(Boolean).join(' ')],
+      ['BIOS 日期', dmi.bios_date], ['操作系统', osrel.PRETTY_NAME || osrel.NAME], ['内核', osd.kernel], ['架构', osd.arch],
+      ['桌面环境', [osd.desktop, osd.session].filter(Boolean).join(' · ')], ['计算机名', osd.host]),
+  }] });
+
+  const lc = kv(d.lscpu);
+  const ci = kv(String(d.cpuinfo || '').split(/\n\s*\n/)[0]);
+  const sockets = Number(lc['Socket(s)']) || 1;
+  const cores = (Number(lc['Core(s) per socket']) || Number(lc['Core(s) per cluster']) || 0) * (sockets || 1);
+  const threads = Number(lc['CPU(s)']) || os.cpus().length;
+  const maxMhz = Number(lc['CPU max MHz']) || 0;
+  const cpuName = clean(lc['Model name'] || ci['model name'] || ci.Model || ci.Hardware || (os.cpus()[0] || {}).model);
+  cats.push({ id: 'cpu', title: '处理器', items: [{ title: cpuName, subtitle: cores ? `${cores} 核 ${threads} 线程` : `${threads} 线程`,
+    props: P(['型号', cpuName], ['厂商', lc['Vendor ID']], ['架构', lc.Architecture], ['物理核心', cores || ''], ['逻辑处理器', threads],
+      ['插槽数', sockets > 1 ? sockets : ''], ['最高频率', maxMhz ? (maxMhz / 1000).toFixed(2) + ' GHz' : ''],
+      ['最低频率', Number(lc['CPU min MHz']) ? (Number(lc['CPU min MHz']) / 1000).toFixed(2) + ' GHz' : ''],
+      ['一级缓存', [lc['L1d cache'] && '数据 ' + lc['L1d cache'], lc['L1i cache'] && '指令 ' + lc['L1i cache']].filter(Boolean).join('，')],
+      ['二级缓存', lc['L2 cache']], ['三级缓存', lc['L3 cache']], ['虚拟化', lc.Virtualization], ['步进', lc.Stepping]) }] });
+
+  // 内存：总量来自 /proc/meminfo；每根内存条的信息来自 udev（systemd 249 起提供 MEMORY_DEVICE_*）
+  const totalKb = Number((String(d.meminfo || '').match(/^MemTotal:\s+(\d+)/m) || [])[1] || 0);
+  const um = kv(String(d.udevmem || '').replace(/=/g, ':'));
+  const mods = [];
+  for (let i = 0; i < 64; i++) {
+    const g = (k) => um[`MEMORY_DEVICE_${i}_${k}`];
+    if (g('SIZE') == null && g('LOCATOR') == null) { if (i > 8) break; continue; }
+    if (!Number(g('SIZE'))) continue;
+    mods.push({ size: Number(g('SIZE')), type: g('TYPE'), speed: g('CONFIGURED_SPEED_MTS') || g('SPEED_MTS'), maker: g('MANUFACTURER'), part: g('PART_NUMBER'),
+      loc: g('LOCATOR') || g('BANK_LOCATOR'), form: g('FORM_FACTOR'), serial: g('SERIAL_NUMBER') });
+  }
+  const memTotal = mods.length ? mods.reduce((a, m) => a + m.size, 0) : totalKb * 1024;
+  const memItems = [{ title: memSize(memTotal) + (mods[0] && mods[0].type ? ' ' + mods[0].type : ''), subtitle: mods.length ? `${mods.length} 根内存条` : '',
+    props: P(['总容量', memSize(memTotal)], ['系统可用', totalKb ? memSize(totalKb * 1024) : ''], ['类型', mods[0] && mods[0].type], ['频率', mods[0] && mods[0].speed ? mods[0].speed + ' MT/s' : ''],
+      ['内存条数量', mods.length || '']) }];
+  for (const m of mods) memItems.push({ title: [clean(m.maker), clean(m.part)].filter((x) => x && !/^unknown$/i.test(x)).join(' ') || '内存条', subtitle: m.loc,
+    props: P(['容量', memSize(m.size)], ['类型', m.type], ['频率', m.speed ? m.speed + ' MT/s' : ''], ['制造商', m.maker], ['型号', m.part], ['插槽', m.loc], ['规格', m.form], ['序列号', m.serial]) });
+  cats.push({ id: 'memory', title: '内存', items: memItems });
+
+  // 显卡
+  const pci = parseLspci(d.lspci);
+  const nv = String(d.nvidia || '').split('\n').filter((l) => l.includes(',')).map((l) => l.split(',').map((x) => x.trim()));
+  const drm = d.drm || { mons: [], cards: [] };
+  const gpus = pci.filter((x) => /VGA|3D controller|Display controller/i.test(x.Class || ''));
+  cats.push({ id: 'gpu', title: '显卡', items: gpus.map((g) => {
+    const slot = g.Slot.toLowerCase();
+    const n = nv.find((r) => r[0].toLowerCase().endsWith(slot.replace(/^0000:/, '')));
+    const card = drm.cards.find((c) => c.slot.toLowerCase() === slot);
+    const vram = n ? Number(n[2]) * 1024 ** 2 : card && card.vram ? card.vram : 0;
+    const name = n ? n[1] : clean(g.Device);
+    return { title: name, subtitle: shortVendor(g.Vendor),
+      props: P(['型号', name], ['厂商', g.Vendor], ['显存', memSize(vram)], ['驱动', g.Driver || (card && card.driver)], ['驱动版本', n && n[3]],
+        ['子系统', [shortVendor(g.SVendor), clean(g.SDevice)].filter(Boolean).join(' ')], ['PCI 位置', g.Slot], ['修订版本', g.Rev]) };
+  }) });
+
+  // 显示器：EDID 来自 /sys/class/drm/*/edid，分辨率等来自 Electron
+  const monItems = drm.mons.map((m) => {
+    const x = parseEdid(m.edid) || {};
+    const connType = m.conn.replace(/-\d+$/, '');
+    const internal = /^(eDP|LVDS|DSI)$/.test(connType);
+    const scr = displays.find((s) => !!s.internal === internal) || (drm.mons.length === 1 ? displays[0] : null);
+    return { title: x.name || `${x.vendor || ''} ${x.product || ''}`.trim() || m.conn, subtitle: x.vendor || '',
+      props: P(['厂商', x.vendor], ['型号', x.name], ['产品代码', x.code ? `${x.code}${x.product}` : ''], ['屏幕尺寸', inchStr(x.inches)],
+        ['物理尺寸', x.widthCm ? `${x.widthCm} × ${x.heightCm} 厘米` : ''], ['接口', LINUX_CONN[connType] || connType], ...(scr ? screenProps(scr) : []),
+        ['生产日期', x.year ? `${x.year} 年${x.week ? `第 ${x.week} 周` : ''}` : ''], ['序列号', x.serial]) };
+  });
+  if (!monItems.length || monItems.length !== displays.length) {
+    if (!monItems.length) displays.forEach((scr, i) => monItems.push({ title: `屏幕 ${i + 1}${scr.internal ? '（内置）' : ''}`, subtitle: scr.label || '', props: P(...screenProps(scr)) }));
+  }
+  cats.push({ id: 'display', title: '显示器', items: monItems });
+
+  // 硬盘
+  let blk = [];
+  try { blk = JSON.parse(d.lsblk || '{}').blockdevices || []; } catch {}
+  const parts = (dev) => {
+    const res = [];
+    const walk = (n) => { for (const c of n.children || []) { if (c.mountpoint || c.fstype) res.push(c); walk(c); } };
+    walk(dev);
+    return res;
+  };
+  cats.push({ id: 'disk', title: '硬盘', items: blk.filter((x) => x.type === 'disk' && !/^(loop|ram|zram|sr|fd)/.test(x.name) && Number(x.size) > 0).map((x) => {
+    const name = clean([x.vendor && !clean(x.model).toLowerCase().startsWith(clean(x.vendor).toLowerCase()) ? x.vendor : '', x.model].join(' ')) || x.name;
+    const tran = String(x.tran || '').toLowerCase();
+    const type = x.name.startsWith('nvme') ? '固态硬盘（NVMe）' : x.name.startsWith('mmcblk') ? 'eMMC / 存储卡' : x.rota === true || x.rota === '1' || x.rota === 1 ? '机械硬盘（HDD）' : '固态硬盘（SSD）';
+    const vols = parts(x).filter((p) => p.mountpoint).map((p) => `${p.mountpoint}${p.label ? ' ' + p.label : ''}：${p.fsavail != null ? '可用 ' + diskSize(p.fsavail) + ' / ' : ''}${diskSize(p.fssize || p.size)}（${p.fstype || '?'}）`).join('；');
+    return { title: name, subtitle: diskSize(x.size),
+      props: P(['容量', diskSize(x.size)], ['类型', type], ['接口', { nvme: 'NVMe', sata: 'SATA', usb: 'USB', ata: 'ATA', sas: 'SAS', mmc: 'MMC', virtio: 'VirtIO' }[tran] || (x.name.startsWith('nvme') ? 'NVMe' : tran.toUpperCase())],
+        ['设备', '/dev/' + x.name], ['固件版本', x.rev], ['序列号', x.serial], ['分区', vols]) };
+  }) });
+
+  // 网卡
+  const nw = d.net || { nics: [], bt: [] };
+  const ipOf = (n) => ((os.networkInterfaces()[n] || []).find((a) => a.family === 'IPv4' || a.family === 4) || {}).address || '';
+  const nets = nw.nics.map((x) => {
+    const dev = x.bus === 'pci' ? pci.find((p) => p.Slot.toLowerCase() === x.slot.toLowerCase()) : null;
+    const model = dev ? clean(dev.Device) : x.usbProduct || x.name;
+    const maker = dev ? shortVendor(dev.Vendor) : x.usbMaker;
+    const speed = Number(x.speed);
+    return { title: [maker, model].filter(Boolean).join(' '), subtitle: x.name,
+      props: P(['类型', x.wireless ? '无线网卡' : '有线网卡'], ['接口名称', x.name], ['厂商', maker], ['总线', x.bus.toUpperCase()],
+        ['状态', x.state === 'up' ? '已连接' : x.state === 'down' ? '未连接' : x.state], ['当前速率', speed > 0 ? (speed >= 1000 ? speed / 1000 + ' Gbps' : speed + ' Mbps') : ''],
+        ['MAC 地址', x.mac], ['IP 地址', ipOf(x.name)], ['驱动', x.driver]) };
+  });
+  for (const b of nw.bt) {
+    const dev = b.bus === 'pci' ? pci.find((p) => p.Slot.toLowerCase() === b.slot.toLowerCase()) : null;
+    nets.push({ title: dev ? clean(dev.Device) : [b.maker, b.product].filter(Boolean).join(' ') || '蓝牙适配器', subtitle: '蓝牙',
+      props: P(['类型', '蓝牙'], ['厂商', dev ? shortVendor(dev.Vendor) : b.maker], ['设备', b.name]) });
+  }
+  cats.push({ id: 'network', title: '网卡', items: nets });
+
+  // 电池：energy_* 单位 µWh，charge_* 单位 µAh（乘以设计电压换算）
+  for (const b of d.battery || []) {
+    const volt = Number(b.voltage_min_design) / 1e6 || 0;
+    const mwh = (e, c) => (Number(e) ? Number(e) / 1000 : Number(c) && volt ? (Number(c) / 1000) * volt : 0);
+    const design = Math.round(mwh(b.energy_full_design, b.charge_full_design));
+    const full = Math.round(mwh(b.energy_full, b.charge_full));
+    cats.push({ id: 'battery', title: '电池', items: [{ title: [clean(b.manufacturer), clean(b.model_name)].filter(Boolean).join(' ') || b.name,
+      subtitle: b.capacity ? b.capacity + '%' : '',
+      props: P(['当前电量', b.capacity ? b.capacity + '%' : ''], ['状态', { Charging: '正在充电', Discharging: '使用电池', Full: '已充满', 'Not charging': '未充电' }[b.status] || b.status],
+        ['设计容量', design ? design + ' mWh' : ''], ['满充容量', full ? full + ' mWh' : ''], ['健康度', design && full ? Math.round((full / design) * 100) + '%' : ''],
+        ['循环次数', Number(b.cycle_count) > 0 ? b.cycle_count : ''], ['电池类型', b.technology], ['制造商', b.manufacturer], ['型号', b.model_name], ['序列号', b.serial_number]) }] });
+    break;
+  }
+
+  // 声卡：/proc/asound/cards 形如「 0 [PCH            ]: HDA-Intel - HDA Intel PCH」
+  const audio = [];
+  for (const line of String(d.asound || '').split('\n')) {
+    const m = line.match(/^\s*\d+\s+\[([^\]]+)\]:\s*(\S+)\s*-\s*(.+)$/);
+    if (m) audio.push({ title: clean(m[3]), subtitle: clean(m[2]), props: P(['名称', clean(m[3])], ['驱动', m[2]], ['标识', clean(m[1])]) });
+  }
+  cats.push({ id: 'audio', title: '声音', items: audio });
+  return cats;
+}
+
 // displays：Electron screen.getAllDisplays()（主进程传入）
 async function collect(onProgress, displays) {
-  const cats = isWin ? await collectWin(onProgress, displays) : await collectMac(onProgress);
+  const cats = isWin ? await collectWin(onProgress, displays) : process.platform === 'linux' ? await collectLinux(onProgress, displays) : await collectMac(onProgress);
   return cats.filter((c) => c.items.length);
 }
 
@@ -513,4 +766,4 @@ function toText(cats) {
   return lines.join('\n');
 }
 
-module.exports = { collect, toText, _test: { parseEdid, buildMac, buildWin, W } };
+module.exports = { collect, toText, _test: { parseEdid, buildMac, buildWin, buildLinux, parseLspci, W } };

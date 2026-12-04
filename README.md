@@ -6,7 +6,7 @@
 
 **Clean up the junk AI coding agents leave behind, and uninstall apps in one click.**
 
-macOS · Windows
+macOS · Windows · Linux
 
 **English** · [Simplified Chinese](README.zh-CN.md) · [Japanese](README.ja.md)
 
@@ -85,6 +85,8 @@ Get the latest version from the [**Releases page**](https://github.com/shine96/A
 | Windows ARM64 | `AiTools-<ver>-win-arm64-setup.exe` | `AiTools-<ver>-win-arm64-portable.exe` |
 | macOS Apple Silicon (M1–M4) | `AiTools-<ver>-mac-arm64.dmg` | `AiTools-<ver>-mac-arm64.zip` |
 | macOS Intel | `AiTools-<ver>-mac-x64.dmg` | `AiTools-<ver>-mac-x64.zip` |
+| Linux x64 | `AiTools-<ver>-linux-amd64.deb` | `AiTools-<ver>-linux-x86_64.AppImage` |
+| Linux ARM64 | `AiTools-<ver>-linux-arm64.deb` | `AiTools-<ver>-linux-arm64.AppImage` |
 
 ### First launch
 
@@ -102,6 +104,24 @@ The builds are not signed with a paid developer certificate, so the system may w
   ```
 
   You can also allow it in **System Settings → Privacy & Security → Open Anyway**.
+
+### Linux
+
+- **deb** (Debian, Ubuntu, Linux Mint, deepin, UOS and others): install it with `sudo apt install ./AiTools-<ver>-linux-amd64.deb`, then open **AiTools** from the app menu.
+- **AppImage** (any distribution): make it executable and run it. The AppImage version updates itself in the app.
+
+  ```bash
+  chmod +x AiTools-<ver>-linux-x86_64.AppImage
+  ./AiTools-<ver>-linux-x86_64.AppImage
+  ```
+
+- If the AppImage doesn't start on Ubuntu 24.04 or later and mentions the sandbox, use the deb package, or start it with `--no-sandbox`. Older systems may also need `libfuse2` (`sudo apt install libfuse2`).
+- Actions that change the system (uninstalling packages, freeing memory, adding printers) ask for your password through the system's authorization window (polkit).
+- On Linux:
+  - The software manager lists the apps in your app menu: deb, rpm and pacman packages, Flatpak, Snap and AppImage.
+  - Desktop environment components can't be uninstalled.
+  - Freeing memory clears the system's file cache.
+  - Adding printers needs CUPS (`sudo apt install cups`). DriverSky has no Linux drivers, so use driverless printing or a driver installed on the system.
 
 ## How to use
 
@@ -222,7 +242,7 @@ Title: [Feature] Short description of the idea
 Title: [New Tool] Tool name
 
 **Tool:** name and link
-**System:** macOS / Windows
+**System:** macOS / Windows / Linux
 **Where it stores files:** e.g. ~/.toolname/cache, %APPDATA%\ToolName\logs
 **What those files are:** cache / logs / session history / ...
 **Safe to delete?** Does the tool rebuild them on its own?

@@ -134,6 +134,10 @@ function isSafeToDelete(p) {
   const forbidden = [
     '/', home, path.join(home, 'Library'), path.join(home, 'Desktop'), path.join(home, 'Documents'),
     path.join(home, 'Downloads'), '/System', '/Applications', '/usr', '/bin', '/Library',
+    // Linux 的用户数据根目录和系统目录
+    path.join(home, '.config'), path.join(home, '.local'), path.join(home, '.local', 'share'), path.join(home, '.local', 'state'),
+    path.join(home, '.cache'), path.join(home, 'snap'), path.join(home, '.var'), path.join(home, '.var', 'app'), path.join(home, '.local', 'share', 'applications'),
+    '/etc', '/opt', '/var', '/home', '/snap', '/usr/share', '/usr/share/applications', '/usr/local', '/usr/local/share/applications',
     'C:\\', 'C:\\Windows', 'C:\\Program Files', 'C:\\Program Files (x86)', process.env.APPDATA, process.env.LOCALAPPDATA,
   ].filter(Boolean).map((x) => path.resolve(x).toLowerCase());
   if (forbidden.includes(abs.toLowerCase())) return false;

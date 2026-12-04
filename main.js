@@ -158,7 +158,8 @@ const updater = require('./src/updater');
 ipcMain.handle('update:check', () => updater.check());
 ipcMain.handle('update:download', () => updater.download((p) => send('progress', { scope: 'update', ...p })));
 ipcMain.handle('update:cancel', () => updater.cancel());
-ipcMain.handle('update:install', () => updater.install());
+ipcMain.handle('update:install', () => updater.install((p) => send('progress', { scope: 'update', phase: 'install', ...p })));
+ipcMain.handle('update:result', () => updater.takeResult());
 ipcMain.handle('update:open', (_e, url) => updater.openUrl(url));
 
 app.whenReady().then(() => {

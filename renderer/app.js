@@ -935,7 +935,7 @@ async function showUpdateDialog() {
   $('#updPill').hidden = true;
   const date = info.publishedAt ? new Date(info.publishedAt).toLocaleDateString('zh-CN') : '';
   const tip = info.canAutoInstall
-    ? `点击「立即更新」将自动下载 <code>${esc(info.assetName)}</code>（${fmt(info.assetSize)}），下载完成后自动安装并重新打开。`
+    ? `点击「立即更新」将自动下载 <code>${esc(info.assetName)}</code>（${fmt(info.assetSize)}），下载完成后自动安装并重新打开，安装过程会显示进度。`
     : `暂时无法自动安装：${esc(info.blocker || '未知原因')}。点击「前往下载」在浏览器中下载新版本。`;
   $('#mTitle').textContent = `发现新版本 v${info.latest}`;
   $('#mBody').innerHTML = `<div class="upd-head"><span>当前 <b>v${esc(info.current)}</b></span><span class="arrow">→</span><span>最新 <b>v${esc(info.latest)}</b></span>${date ? `<span>发布于 ${esc(date)}</span>` : ''}</div>
@@ -976,12 +976,15 @@ async function showUpdateDialog() {
       ok.onclick = async () => { await api.openUpdateUrl(info.manualUrl); finish(); };
       return;
     }
-    // 2. 安装并重启
+    // 2. 安装：解压或复制新版本（显示进度）→ 退出并替换 → 自动打开新版本
     $('#updBar').classList.add('done');
     $('#updPct').textContent = '100%'; $('#updSpeed').textContent = '';
     $('#updState').style.color = ''; $('#updState').textContent = r.verified ? '下载完成，已通过 SHA-256 校验' : '下载完成';
     ok.textContent = '正在安装…'; cancel.disabled = true;
     await new Promise((res) => setTimeout(res, 600));
+    $('#mTitle').textContent = `正在安装 v${info.latest}…`;
+    $('#updBar').classList.remove('done'); $('#updBar').style.width = '0%';
+    $('#updPct').textContent = '0%'; $('#updBytes').textContent = '正在准备安装…'; $('#updState').textContent = '';
     const ins = await api.installUpdate();
     if (ins.error) {
       $('#updState').textContent = '安装失败：' + ins.error; $('#updState').style.color = 'var(--danger)';
@@ -989,14 +992,41 @@ async function showUpdateDialog() {
       ok.onclick = async () => { await api.openUpdateUrl(info.manualUrl); finish(); };
       return;
     }
-    $('#mTitle').textContent = '正在安装新版本…';
-    $('#updState').textContent = '应用即将退出，安装完成后会自动重新打开';
+    $('#updBar').classList.add('done'); $('#updBar').style.width = '100%'; $('#updPct').textContent = '100%';
+    $('#mTitle').textContent = '正在重新启动…';
+    ok.textContent = '正在重新启动…';
+    $('#updBytes').textContent = ins.external ? '安装程序会显示安装进度' : '新版本已准备好';
+    $('#updState').textContent = ins.external ? '应用即将退出，安装完成后会自动打开新版本' : '应用即将退出并自动打开新版本';
   };
+}
+
+// 上次更新的结果：新版本启动后提示「已更新」；没装上时说明原因并给出手动下载
+async function showUpdateResult() {
+  const r = await api.updateResult();
+  if (!r) return;
+  if (r.ok) { toast(`已更新到 v${r.version}`, 4000); return; }
+  if (!$('#modal').hidden) { toast('更新没有完成：' + r.error, 6000); return; }
+  $('#mTitle').textContent = `更新到 v${r.to} 没有完成`;
+  $('#mBody').innerHTML = `<p>${esc(r.error)}</p><p style="color:var(--dim)">当前仍是 v${esc(r.from)}。可以稍后再点左下角「检查更新」重试，或在浏览器中下载新版本手动安装。</p>`;
+  $('#mExtra').innerHTML = '';
+  const ok = $('#mOk'), cancel = $('#mCancel');
+  ok.hidden = false; ok.disabled = false; ok.className = 'btn primary'; ok.textContent = '前往下载';
+  cancel.disabled = false; cancel.textContent = '关闭';
+  $('#modal').hidden = false;
+  ok.onclick = async () => { await api.openUpdateUrl(r.pageUrl); $('#modal').hidden = true; };
+  cancel.onclick = () => { $('#modal').hidden = true; };
 }
 
 // 下载进度
 api.onProgress((p) => {
   if (p.scope !== 'update' || $('#updDl') == null) return;
+  if (p.phase === 'install') {
+    $('#updPct').textContent = p.percent + '%';
+    $('#updBar').style.width = p.percent + '%';
+    $('#updBytes').textContent = p.step || '';
+    $('#updSpeed').textContent = '';
+    return;
+  }
   const pct = p.total ? Math.min(100, Math.floor((p.received / p.total) * 100)) : 0;
   $('#updPct').textContent = pct + '%';
   $('#updBar').style.width = pct + '%';
@@ -1010,4 +1040,5 @@ $('#mBody').addEventListener('click', (e) => {
 });
 $('#btnUpdate').onclick = () => checkUpdate(true);
 $('#updPill').onclick = showUpdateDialog;
+showUpdateResult();
 setTimeout(() => checkUpdate(false), 2500); // 启动后自动检查一次（失败时不打扰）

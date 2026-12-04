@@ -1,10 +1,11 @@
 // 应用内更新：检查 GitHub Releases → 下载完整安装包（带进度、可取消、SHA-256 校验）→ 退出并安装 → 重新打开
 //
 // 不使用 electron-updater：macOS 上它要求应用经过付费证书签名，本项目的安装包没有签名。
-// 各平台安装方式：
-//   Windows 安装版：静默运行新的 NSIS 安装包（/S），装完自动启动（--force-run）
-//   Windows 免安装版：等本进程退出 → 用新 exe 覆盖旧 exe → 启动
-//   macOS：下载 zip 并解压 → 等本进程退出 → 替换 .app（失败则还原）→ 启动
+// 各平台安装方式（耗时步骤都在退出前完成并显示进度，见 install()）：
+//   Windows 安装版：运行新的 NSIS 安装包，显示安装进度窗口，装完自动启动
+//   Windows 免安装版：复制新 exe 到旧 exe 旁边 → 本进程退出 → 改名替换 → 启动
+//   macOS：下载 zip 并解压到 .app 所在文件夹 → 本进程退出 → 改名替换 .app（失败则还原）→ 启动
+//   Linux AppImage：复制到同目录并改名替换 → 本进程退出 → 启动
 const { app, net, shell } = require('electron');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -172,63 +173,161 @@ const run = (cmd, args) => new Promise((resolve, reject) =>
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 const psq = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 
-// 退出并安装；成功时应用会退出，新版本安装完成后自动启动
-async function install() {
+// 更新结果记录：退出前写入，新版本（或安装失败后重新打开的旧版本）启动时读取并提示
+const pendingFile = () => path.join(app.getPath('userData'), 'update-pending.json');
+const errorFile = () => path.join(app.getPath('userData'), 'update-error.txt');
+
+// 目录占用的字节数（用 du，解压时用来估算进度）
+async function dirBytes(dir) {
+  try { return parseInt(await run('/usr/bin/du', ['-sk', dir]), 10) * 1024 || 0; } catch { return 0; }
+}
+
+// 复制文件并报告进度（0–100）
+async function copyWithProgress(src, dest, onPct) {
+  const total = (await fsp.stat(src)).size || 1;
+  let done = 0, last = 0;
+  await new Promise((resolve, reject) => {
+    const r = fs.createReadStream(src);
+    const w = fs.createWriteStream(dest, { mode: 0o755 });
+    r.on('data', (c) => {
+      done += c.length;
+      const now = Date.now();
+      if (now - last > 120) { last = now; onPct((done / total) * 100); }
+    });
+    r.on('error', reject); w.on('error', reject); w.on('finish', resolve);
+    r.pipe(w);
+  });
+  onPct(100);
+}
+
+// Windows 安装版装在 Program Files 下时是「所有用户」安装，否则是「仅当前用户」
+function winInstallModeFlag() {
+  const exe = process.execPath.toLowerCase();
+  const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramW6432]
+    .filter(Boolean).map((p) => p.toLowerCase().replace(/\\+$/, '') + '\\');
+  return roots.some((r) => exe.startsWith(r)) ? '/allusers' : '/currentuser';
+}
+
+// 安装：耗时的步骤（解压、复制）在应用退出前完成并显示进度；退出后只剩替换文件（改名，瞬间完成）和重新打开
+// Windows 安装版交给 NSIS 安装程序，显示它自己的安装进度窗口，装完自动打开新版本
+// onProgress({ step, percent })
+async function install(onProgress = () => {}) {
   if (!downloaded || !fs.existsSync(downloaded.file)) return { error: '安装包不存在，请重新下载' };
   const blocker = await autoInstallBlocker();
   if (blocker) return { error: blocker };
   const file = downloaded.file;
+  const version = downloaded.version;
+  const step = (name, percent) => onProgress({ step: name, percent: Math.max(0, Math.min(100, Math.round(percent))) });
+  await fsp.rm(errorFile(), { force: true }).catch(() => {});
+  let launch; // 退出后执行的命令
 
   if (process.platform === 'win32' && !isPortable()) {
-    // electron-builder 的 NSIS 安装包：/S 静默安装到原位置，--updated 保留快捷方式，--force-run 装完启动
-    spawn(file, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    step('正在启动安装程序…', 100);
+    // 不带 /S：显示安装进度窗口；--updated 跳过选择目录等页面并保留快捷方式；
+    // build/installer.nsh 让安装程序在 --updated 时装完自动关闭并打开新版本
+    launch = () => spawn(file, ['--updated', '--force-run', winInstallModeFlag()], { detached: true, stdio: 'ignore' }).unref();
   } else if (process.platform === 'win32') {
+    // 免安装版：先把新 exe 复制到旧 exe 旁边（显示进度），退出后改名替换
     const target = process.env.PORTABLE_EXECUTABLE_FILE;
+    const staged = target + '.new';
+    try { await copyWithProgress(file, staged, (p) => step('正在复制新版本…', p)); }
+    catch (e) { await fsp.rm(staged, { force: true }).catch(() => {}); return { error: '复制新版本失败：' + e.message }; }
     const script = [
       `Wait-Process -Id ${process.pid} -ErrorAction SilentlyContinue`,
-      'Start-Sleep -Milliseconds 500',
-      `for ($i = 0; $i -lt 20; $i++) { try { Copy-Item -LiteralPath ${psq(file)} -Destination ${psq(target)} -Force -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 500 } }`,
+      '$ok = $false',
+      `for ($i = 0; $i -lt 40; $i++) { try { Move-Item -LiteralPath ${psq(staged)} -Destination ${psq(target)} -Force -ErrorAction Stop; $ok = $true; break } catch { Start-Sleep -Milliseconds 250 } }`,
+      `if (-not $ok) { Remove-Item -LiteralPath ${psq(staged)} -Force -ErrorAction SilentlyContinue; Set-Content -LiteralPath ${psq(errorFile())} -Value '旧版本的文件被占用，无法替换' -Encoding UTF8 }`,
       `Start-Process -FilePath ${psq(target)}`,
     ].join('; ');
-    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+    launch = () => spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
       '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } else if (process.platform === 'linux') {
-    // AppImage：本进程退出后，用新文件替换原 AppImage（先复制到同目录再改名，替换失败时保留原文件），然后重新启动
+    // AppImage：复制到同目录（显示进度）后直接改名替换；正在运行的程序不受影响，退出后打开新文件
     const target = process.env.APPIMAGE;
-    const tmp = target + '.new-' + Date.now();
+    const staged = target + '.new-' + Date.now();
+    try {
+      await copyWithProgress(file, staged, (p) => step('正在复制新版本…', p));
+      await fsp.chmod(staged, 0o755);
+      step('正在替换旧版本…', 100);
+      await fsp.rename(staged, target);
+    } catch (e) {
+      await fsp.rm(staged, { force: true }).catch(() => {});
+      return { error: '替换 AppImage 失败：' + e.message };
+    }
     const script = [
-      `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done`,
-      `if cp ${shq(file)} ${shq(tmp)} && chmod +x ${shq(tmp)} && mv -f ${shq(tmp)} ${shq(target)}; then :; else rm -f ${shq(tmp)}; fi`,
+      `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.2; done`,
       `nohup ${shq(target)} >/dev/null 2>&1 &`,
     ].join('\n');
-    spawn('/bin/bash', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
+    launch = () => spawn('/bin/bash', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
   } else {
-    // macOS：先在临时目录解压并确认新 .app 完整，再交给后台脚本在本进程退出后替换
-    const stage = path.join(path.dirname(file), 'stage-' + downloaded.version);
-    await fsp.rm(stage, { recursive: true, force: true });
-    await fsp.mkdir(stage, { recursive: true });
-    try { await run('/usr/bin/ditto', ['-x', '-k', file, stage]); }
-    catch (e) { return { error: '解压安装包失败：' + e.message }; }
-    const newApp = (await fsp.readdir(stage)).find((n) => n.endsWith('.app'));
-    if (!newApp) return { error: '安装包中没有找到应用' };
-    const src = path.join(stage, newApp);
+    // macOS：直接解压到旧应用所在的文件夹（同一磁盘，退出后改名即可替换），解压时显示进度
     const old = macBundlePath();
+    const parent = path.dirname(old);
+    const stage = path.join(parent, `.aitools-update-${version}`);
+    await fsp.rm(stage, { recursive: true, force: true });
+    try { await fsp.mkdir(stage, { recursive: true }); }
+    catch (e) { return { error: '无法写入应用所在的文件夹：' + e.message }; }
+    let total = 0;
+    try { const m = (await run('/usr/bin/unzip', ['-Zt', file])).match(/([\d,]+) bytes uncompressed/); if (m) total = parseInt(m[1].replace(/,/g, ''), 10); }
+    catch { /* 拿不到大小时只显示步骤 */ }
+    step('正在解压新版本…', 0);
+    let unzipping = true;
+    const poll = (async () => {
+      while (unzipping) {
+        await new Promise((r) => setTimeout(r, 400));
+        if (unzipping && total) step('正在解压新版本…', Math.min(97, ((await dirBytes(stage)) / total) * 100));
+      }
+    })();
+    try { await run('/usr/bin/ditto', ['-x', '-k', file, stage]); }
+    catch (e) { unzipping = false; await fsp.rm(stage, { recursive: true, force: true }); return { error: '解压安装包失败：' + e.message }; }
+    unzipping = false; await poll;
+    const newApp = (await fsp.readdir(stage)).find((n) => n.endsWith('.app'));
+    if (!newApp || !fs.existsSync(path.join(stage, newApp, 'Contents', 'MacOS'))) {
+      await fsp.rm(stage, { recursive: true, force: true });
+      return { error: '安装包中没有找到完整的应用' };
+    }
+    step('正在准备新版本…', 98);
+    const src = path.join(stage, newApp);
+    await run('/usr/bin/xattr', ['-cr', src]).catch(() => {});
+    step('新版本已准备好', 100);
     // 应用改名后（如 AI Cleaner.app → AiTools.app）同时改掉 .app 的文件名；目标位置已有同名应用时保持原位置
-    const renamed = path.join(path.dirname(old), newApp);
+    const renamed = path.join(parent, newApp);
     const dest = renamed !== old && !fs.existsSync(renamed) ? renamed : old;
     const backup = old + '.old-' + Date.now();
+    const err = errorFile();
     const script = [
-      `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done`,
+      `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.2; done`,
       `if mv ${shq(old)} ${shq(backup)}; then`,
-      `  if ditto ${shq(src)} ${shq(dest)}; then rm -rf ${shq(backup)}; else rm -rf ${shq(dest)}; mv ${shq(backup)} ${shq(old)}; fi`,
-      'fi',
-      `if [ -d ${shq(dest)} ]; then xattr -cr ${shq(dest)} 2>/dev/null; open ${shq(dest)}; else open ${shq(old)}; fi`,
+      `  if mv ${shq(src)} ${shq(dest)}; then rm -rf ${shq(backup)}`,
+      `  else mv ${shq(backup)} ${shq(old)}; echo '替换应用失败，已保留旧版本' > ${shq(err)}; fi`,
+      `else echo '无法移动旧版本的应用（可能没有权限）' > ${shq(err)}; fi`,
+      `if [ -d ${shq(dest)} ]; then open ${shq(dest)}; else open ${shq(old)}; fi`,
       `rm -rf ${shq(stage)}`,
     ].join('\n');
-    spawn('/bin/bash', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
+    launch = () => spawn('/bin/bash', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
   }
-  setTimeout(() => app.quit(), 300);
-  return { ok: true };
+
+  await fsp.writeFile(pendingFile(), JSON.stringify({ from: app.getVersion(), to: version, at: Date.now() })).catch(() => {});
+  launch();
+  setTimeout(() => app.quit(), 800);
+  return { ok: true, external: process.platform === 'win32' && !isPortable() };
+}
+
+// 启动时调用一次：上次更新是否成功（成功、失败或没有更新过），读完即删除记录
+async function takeResult() {
+  let p = null, err = '';
+  try { p = JSON.parse(await fsp.readFile(pendingFile(), 'utf8')); } catch { return null; }
+  try { err = (await fsp.readFile(errorFile(), 'utf8')).trim(); } catch { /* 没有错误记录 */ }
+  await fsp.rm(pendingFile(), { force: true }).catch(() => {});
+  await fsp.rm(errorFile(), { force: true }).catch(() => {});
+  if (!p || !p.to || Date.now() - (p.at || 0) > 24 * 3600 * 1000) return null;
+  const now = app.getVersion();
+  if (compareVer(now, p.to) >= 0) return { ok: true, from: p.from, version: now };
+  return {
+    ok: false, from: p.from, to: p.to,
+    error: err || '新版本没有安装成功（安装程序可能被取消或关闭）',
+    pageUrl: `https://github.com/${REPO}/releases/tag/v${p.to}`,
+  };
 }
 
 // 只允许打开本项目在 GitHub 上的链接
@@ -236,4 +335,4 @@ function openUrl(url) {
   if (typeof url === 'string' && url.toLowerCase().startsWith(`https://github.com/${REPO}/`.toLowerCase())) return shell.openExternal(url);
 }
 
-module.exports = { check, download, cancel, install, openUrl, _test: { compareVer, pickAssets } };
+module.exports = { check, download, cancel, install, takeResult, openUrl, _test: { compareVer, pickAssets } };

@@ -4,6 +4,15 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.6.0 - 2026-12-05
+
+- New: update source. A new **Update source** item below **Check for Updates** at the bottom left lets you choose where updates are checked and downloaded from:
+  - **Auto** (default): GitHub first, a mirror when GitHub can't be reached, times out or a download stalls.
+  - **GitHub only**: never uses a mirror.
+  - **Mirror**: always checks and downloads through a mirror.
+  - The mirror address can be changed (default `https://gh-proxy.com/`). It is put in front of the GitHub link, so other mirrors of the same kind work too. Downloads are still checked against the SHA-256, and the update window shows which mirror is in use.
+- Fixed: clicking the app icon several times on Windows opened several AiTools windows. Only one AiTools runs now; opening it again brings the existing window to the front.
+
 ## 1.5.2 - 2026-12-05
 
 - Fixed: when a printer needed a separately installed driver, clicking **Next** in the driver installer made AiTools report that no driver was found. Many driver installers are only launchers that unpack and start the real installer, then exit, so AiTools thought the installation was over.

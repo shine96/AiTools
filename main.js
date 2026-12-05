@@ -4,6 +4,16 @@ const junk = require('./src/junk');
 const appsImpl = process.platform === 'win32' ? require('./src/apps-win') : process.platform === 'linux' ? require('./src/apps-linux') : require('./src/apps-mac');
 
 let win;
+
+// 只允许运行一个 AiTools：再次打开（例如连续双击图标）时不新开窗口，而是把已有窗口调到最前面
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
 let lastApps = [];          // 最近一次扫描的应用列表（卸载时以此为准，不信任渲染进程传来的数据）
 let lastJunkPaths = new Set(); // 最近一次扫描出的可清理路径
 const leftoverCache = new Map(); // appId -> 残留路径集合
@@ -166,9 +176,10 @@ ipcMain.handle('update:result', () => updater.takeResult());
 ipcMain.handle('update:open', (_e, url) => updater.openUrl(url));
 
 app.whenReady().then(() => {
+  if (!gotLock) return; // 已经有一个 AiTools 在运行，本进程正在退出
   nativeTheme.themeSource = 'dark'; // 系统对话框、右键菜单、滚动条等原生控件也使用深色
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());
-app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on('activate', () => { if (gotLock && BrowserWindow.getAllWindows().length === 0) createWindow(); });

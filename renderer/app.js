@@ -24,6 +24,7 @@ function busy(on, text) {
   $('#busy').hidden = !on;
   if (text) $('#busyText').textContent = text;
   $('#busyCur').textContent = '';
+  $('#busyBtns').hidden = true;
   if (on) { $('#busyPctWrap').hidden = true; Object.assign(busyState, { shown: 0, pct: 0, next: 0 }); renderBusyPct(); }
   clearInterval(busyState.timer); busyState.timer = null;
 }
@@ -862,11 +863,18 @@ async function driverFlow(p, name, reason) {
       <div class="pr-note">${sigOk || dl.signStatus == null ? '' : '<b style="color:var(--danger)">这个安装包没有有效的数字签名，请确认来源可信后再运行。</b><br>'}安装程序可能会请求管理员权限。${/\.zip$/i.test(dl.name) ? '压缩包会被解压，其中的打印机驱动会加入系统驱动库。' : '请在安装向导中完成驱动安装（如果向导要求连接打印机，可以选择只安装驱动），完成后 AiTools 会继续添加打印机。'}</div>` });
   closeModal();
   if (!run) return;
-  busy(true, /\.zip$/i.test(dl.name) ? '正在安装驱动…' : '请在驱动安装向导中完成安装…');
-  const ins = await api.prInstall();
-  if (ins.canceled || ins.error) { busy(false); if (ins.error) toast('安装程序运行失败：' + ins.error, 6000); else toast('已取消'); return; }
-  busyProgress({ pct: 80, next: 95, text: '正在查找新安装的驱动…' });
-  const after = await api.prDriverAfter(p.id, before, ins.infNames || []);
+  const isZip = /\.zip$/i.test(dl.name);
+  busy(true, isZip ? '正在安装驱动…' : '请在驱动安装向导中完成安装…');
+  if (!isZip) {
+    $('#busyBtns').hidden = false;
+    $('#busyDone').disabled = false;
+    $('#busyDone').onclick = () => { $('#busyDone').disabled = true; $('#busyText').textContent = '正在检查驱动…'; api.prInstallControl('done'); };
+    $('#busyStop').onclick = () => api.prInstallControl('cancel');
+  }
+  // 等安装程序（以及它启动的所有子进程）结束、驱动登记到系统后才继续
+  const after = await api.prInstall(p.id, before);
+  $('#busyBtns').hidden = true;
+  if (after.canceled || after.error) { busy(false); if (after.error) toast('安装程序运行失败：' + after.error, 6000); else toast('已取消'); return; }
   if (after.driver) {
     busyProgress({ pct: 90, next: 99, text: `正在使用「${after.driverName || after.driver}」添加打印机…` });
     const r = await api.prAdd(p.id, after.driver, name);
@@ -1016,6 +1024,27 @@ async function showUpdateResult() {
   ok.onclick = async () => { await api.openUpdateUrl(r.pageUrl); $('#modal').hidden = true; };
   cancel.onclick = () => { $('#modal').hidden = true; };
 }
+
+// 等待驱动安装时的状态
+const fmtWait = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)} 分 ${sec % 60} 秒` : `${sec} 秒`);
+api.onProgress((p) => {
+  if (p.scope !== 'driverWait' || $('#busy').hidden) return;
+  const done = $('#busyDone');
+  if (p.stage === 'installer') {
+    $('#busyText').textContent = '请在驱动安装向导中完成安装，装完后会自动添加打印机…';
+    $('#busyCur').textContent = `\u200e安装程序运行中：${p.running.slice(0, 4).join('、')} · 已等待 ${fmtWait(p.elapsed)}`;
+  } else if (p.stage === 'found') {
+    $('#busyText').textContent = `已检测到新驱动「${p.driverName}」，等待安装程序结束…`;
+    $('#busyCur').textContent = `\u200e已等待 ${fmtWait(p.elapsed)}`;
+  } else if (p.stage === 'register') {
+    $('#busyText').textContent = '安装程序已结束，正在等待系统登记驱动…';
+    $('#busyCur').textContent = `\u200e最多再等 ${p.left} 秒`;
+  } else if (p.stage === 'manual') {
+    $('#busyText').textContent = '请在安装程序中完成安装，完成后点击「我已完成安装」';
+    $('#busyCur').textContent = `\u200e已等待 ${fmtWait(p.elapsed)}`;
+  }
+  if (done && done.disabled) $('#busyText').textContent = '正在检查驱动…';
+});
 
 // 下载进度
 api.onProgress((p) => {

@@ -222,6 +222,8 @@ body.overlay-titlebar .upd-pill { right: 150px; } /* 让出 Windows 右上角的
 .busy-pct { font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
 .busy-pct b { font-size: 28px; font-weight: 600; }
 .busy-prog .bar-track { width: 100%; }
+.busy-btns { display: flex; gap: 10px; margin-top: 6px; }
+.busy-btns[hidden] { display: none; }
 .busy-cur { font-size: 11px; color: #6c7484; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 16px; direction: rtl; text-align: center; }
 
 /* 硬件信息 */

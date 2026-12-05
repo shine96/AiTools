@@ -490,8 +490,11 @@ async function signatureOf(file) {
   try { const j = JSON.parse(r.stdout.trim()); return { signStatus: j.status, signer: j.signer }; } catch { return { signStatus: 'Unknown', signer: '' }; }
 }
 
-// 运行下载的驱动安装包（必须是最近一次下载的文件）
-async function runDriverInstaller() {
+// 运行下载的驱动安装包（必须是最近一次下载的文件），只负责启动：
+//   zip：解压并用 pnputil 加入驱动库（同步完成）→ { mode: 'inf', infNames }
+//   Windows 安装程序：启动后立即返回进程号 → { mode: 'exe', pid }
+//   macOS / Linux：交给系统默认程序打开 → { mode: 'open' }
+async function startDriverInstaller() {
   const d = lastDownload;
   if (!d || !fs.existsSync(d.file)) return { error: '安装包不存在，请重新下载' };
   if (isWin) {
@@ -508,19 +511,119 @@ $names = @(); foreach ($i in $infs) { $names += ([regex]::Matches((Get-Content -
       if (r.error) return { error: r.error };
       return { ok: true, mode: 'inf', infNames: [].concat(r.names || []) };
     }
-    // 安装程序：交给厂商安装向导（通常会自己请求管理员权限），等它退出
-    const r = await win.ps(`try { $p = Start-Process -FilePath ${win.psq(d.file)} -PassThru -ErrorAction Stop; $p.WaitForExit(); @{ code = $p.ExitCode } | ConvertTo-Json -Compress } catch {
+    // 安装程序：交给厂商安装向导（通常会自己请求管理员权限）。不在这里等待：
+    // 很多安装包只是启动器，解压后启动真正的 setup.exe 就退出了，要跟踪整个进程树（见 waitDriverInstall）
+    const r = await win.ps(`try { $p = Start-Process -FilePath ${win.psq(d.file)} -PassThru -ErrorAction Stop; @{ pid = $p.Id } | ConvertTo-Json -Compress } catch {
   $e = $_.Exception; $c = $false; while ($e) { if ($e.NativeErrorCode -eq 1223) { $c = $true }; $e = $e.InnerException }
-  @{ canceled = $c; error = $_.Exception.Message } | ConvertTo-Json -Compress }`, 60 * 60000);
+  @{ canceled = $c; error = $_.Exception.Message } | ConvertTo-Json -Compress }`, 120000);
     let j = {}; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch {}
     if (j.canceled) return { canceled: true };
-    if (j.error) return { error: j.error };
-    return { ok: true, mode: 'exe', code: j.code };
+    if (j.error || !j.pid) return { error: j.error || '无法启动安装程序' };
+    return { ok: true, mode: 'exe', pid: j.pid };
   }
   // macOS：.pkg 用「安装器」打开，.dmg 挂载后由用户安装；Linux：交给系统默认程序打开
   const r = isMac ? await run('/usr/bin/open', [d.file]) : await run('xdg-open', [d.file]);
   return r.code ? { error: r.stderr.trim() || '无法打开安装包' } : { ok: true, mode: 'open' };
 }
+
+// 安装程序的进程树：known 是已确认属于安装程序的进程号（会被补充），procs 是当前所有进程 { pid, ppid, n, t }。
+// 父进程在 known 里、且在安装开始之后创建的进程也算（排除进程号被复用的旧进程）。返回仍在运行的安装程序进程。
+function trackInstallerTree(known, procs, startMs) {
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const p of procs) {
+      if (!known.has(p.pid) && known.has(p.ppid) && (!p.t || p.t >= startMs - 3000)) { known.add(p.pid); changed = true; }
+    }
+  }
+  return procs.filter((p) => known.has(p.pid));
+}
+
+// Windows：一次读出所有进程和已安装的打印机驱动
+async function winSnapshot() {
+  const r = await win.ps(`$ps = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate -ErrorAction SilentlyContinue | ForEach-Object {
+  @{ pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; n = [string]$_.Name; t = $(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }) } })
+$dr = @(Get-PrinterDriver -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+@{ procs = $ps; drivers = $dr } | ConvertTo-Json -Depth 4 -Compress`, 60000);
+  try { const j = JSON.parse(r.stdout.trim()); return { procs: [].concat(j.procs || []), drivers: [].concat(j.drivers || []).map(String) }; }
+  catch { return null; }
+}
+
+let installCtl = null; // 正在等待的驱动安装：{ check, cancel }
+// 界面上的按钮：'done'（我已完成安装，马上检查）或 'cancel'（停止等待）
+function installControl(action) {
+  if (!installCtl) return false;
+  if (action === 'done') installCtl.check = true;
+  if (action === 'cancel') installCtl.cancel = true;
+  return true;
+}
+
+// 运行驱动安装程序并等到驱动真正装好，再找出要用的驱动。
+// 安装程序（包括它启动的子进程、提权后的进程）全部结束后，再等系统登记驱动最多 60 秒；
+// 安装过程中已经出现匹配的新驱动时，等安装程序结束（或 20 秒内没有新变化）就继续。
+// onProgress({ stage: 'installer' | 'found' | 'register' | 'manual', running, elapsed, driverName })
+// 返回 { driver, driverName, fresh, all } / { canceled } / { error }
+async function waitDriverInstall(printerId, before, onProgress = () => {}) {
+  const p = lastFound.get(printerId);
+  if (!p) return { error: '请重新扫描打印机' };
+  const start = Date.now();
+  const st = await hooks.start();
+  if (!st.ok) return st;
+  if (st.mode === 'inf') return driverAfterInstall(printerId, before, st.infNames || []);
+
+  const ctl = installCtl = { check: false, cancel: false };
+  const model = p.model || p.name;
+  const old = new Set(before || []);
+  const known = new Set([st.pid]);
+  let found = null, foundAt = 0, foundCount = 0, exitedAt = 0, lastDrivers = null;
+  const sleep = async (ms) => { for (const end = Date.now() + ms; Date.now() < end && !ctl.check && !ctl.cancel;) await new Promise((r) => setTimeout(r, 200)); };
+  try {
+    while (Date.now() - start < 60 * 60000) {
+      if (ctl.cancel) return { canceled: true };
+      let running = [], drivers = null;
+      // （drivers 为本次读到的驱动列表，结束时直接用它选驱动）
+      if (st.mode === 'exe') {
+        const snap = await hooks.snapshot();
+        if (!snap) { await sleep(2000); continue; } // 读取失败时不改变状态，下次再试
+        { running = trackInstallerTree(known, snap.procs, start); drivers = snap.drivers.map((n) => ({ name: n, id: n })); }
+      } else {
+        drivers = (await installedDrivers()).map((d) => ({ name: d.name, id: d.ppd }));
+      }
+      if (drivers) lastDrivers = drivers;
+      const fresh = (drivers || []).filter((d) => !old.has(d.id) && matchScore(model, d.name) > 0);
+      if (fresh.length) {
+        if (!found || fresh.length !== foundCount) { foundAt = Date.now(); foundCount = fresh.length; }
+        found = fresh.sort((a, b) => matchScore(model, b.name) - matchScore(model, a.name))[0];
+      }
+      const elapsed = Math.round((Date.now() - start) / 1000);
+      const names = [...new Set(running.map((x) => x.n))];
+      if (ctl.check) break;
+      if (st.mode === 'exe') {
+        if (!running.length && !exitedAt) exitedAt = Date.now();
+        if (running.length) exitedAt = 0;
+        if (found && (!running.length || Date.now() - foundAt > 20000)) break;
+        if (exitedAt && Date.now() - exitedAt > 60000) break;
+        onProgress(found ? { stage: 'found', running: names, elapsed, driverName: found.name }
+          : running.length ? { stage: 'installer', running: names, elapsed } : { stage: 'register', elapsed, left: Math.max(0, 60 - Math.round((Date.now() - exitedAt) / 1000)) });
+        await sleep(2000);
+      } else {
+        if (found && Date.now() - foundAt > 5000) break;
+        onProgress(found ? { stage: 'found', elapsed, driverName: found.name } : { stage: 'manual', elapsed });
+        await sleep(4000);
+      }
+    }
+    if (ctl.cancel) return { canceled: true };
+    // 「我已完成安装」时重新读一次，其它情况用最后一次读到的列表
+    return driverAfterInstall(printerId, before, [], ctl.check ? null : lastDrivers);
+  } finally {
+    if (installCtl === ctl) installCtl = null;
+  }
+}
+
+// 测试时可以替换启动安装程序和读取进程的方法
+const hooks = { start: () => startDriverInstaller(), snapshot: () => winSnapshot() };
+
+// 兼容旧接口：只启动安装程序
+const runDriverInstaller = startDriverInstaller;
 
 // ---------------- 驱动列表 ----------------
 async function installedDrivers() {
@@ -626,7 +729,8 @@ Add-Printer -Name ${nameQ} -DriverName ${win.psq(drv)} -PortName ${win.psq(port)
 }
 
 // 安装驱动后：找出新出现的、和打印机型号最匹配的驱动
-async function driverAfterInstall(printerId, before, infNames = []) {
+// list：已经读到的驱动列表 [{ name, id }]（不传则重新读取）
+async function driverAfterInstall(printerId, before, infNames = [], list = null) {
   const p = lastFound.get(printerId);
   if (!p) return { error: '请重新扫描打印机' };
   const model = p.model || p.name;
@@ -634,7 +738,7 @@ async function driverAfterInstall(printerId, before, infNames = []) {
     const best = infNames.map((n) => ({ n, s: matchScore(model, n) })).filter((x) => x.s >= 1.5).sort((a, b) => b.s - a.s)[0];
     if (best) return { driver: best.n };
   }
-  const { all } = await suggestDriver(p);
+  const all = list || (await suggestDriver(p)).all;
   const old = new Set(before || []);
   const fresh = all.filter((d) => !old.has(d.id));
   const pick = (arr) => arr.map((d) => ({ ...d, s: matchScore(model, d.name) })).sort((a, b) => b.s - a.s)[0];
@@ -644,6 +748,6 @@ async function driverAfterInstall(printerId, before, infNames = []) {
 
 module.exports = {
   interfaces, parseRange, scan, addPrinter, findDrivers, downloadDriver, cancelDownload, runDriverInstaller,
-  installedDrivers, driverAfterInstall, driverChoices, setFetch: (f) => { fetchImpl = f; },
-  _test: { setFound: (list) => { lastFound = new Map(list.map((p) => [p.id, p])); }, ippRequest, ippParse, ippProbe, snmpGet, parseDeviceId, matchScore, drvskySearch, drvskyPage, osScore, probe, parseMask, lastFound: () => lastFound },
+  waitDriverInstall, installControl, installedDrivers, driverAfterInstall, driverChoices, setFetch: (f) => { fetchImpl = f; },
+  _test: { trackInstallerTree, hooks, setFound: (list) => { lastFound = new Map(list.map((p) => [p.id, p])); }, ippRequest, ippParse, ippProbe, snmpGet, parseDeviceId, matchScore, drvskySearch, drvskyPage, osScore, probe, parseMask, lastFound: () => lastFound },
 };

@@ -149,7 +149,10 @@ ipcMain.handle('pr:driverChoices', async (_e, id) => { try { return await printe
 ipcMain.handle('pr:driverIds', async () => { try { return (await printers.installedDrivers()).map((d) => (typeof d === 'string' ? d : d.ppd)); } catch { return []; } });
 ipcMain.handle('pr:download', (_e, down) => printers.downloadDriver(down, (p) => send('progress', { scope: 'driver', ...p })));
 ipcMain.handle('pr:cancelDownload', () => printers.cancelDownload());
-ipcMain.handle('pr:install', async () => { try { return await printers.runDriverInstaller(); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('pr:install', async (_e, { id, before }) => {
+  try { return await printers.waitDriverInstall(id, before, (p) => send('progress', { scope: 'driverWait', ...p })); } catch (e) { return { error: e.message }; }
+});
+ipcMain.handle('pr:installControl', (_e, action) => printers.installControl(action));
 ipcMain.handle('pr:driverAfter', async (_e, { id, before, infNames }) => { try { return await printers.driverAfterInstall(id, before, infNames); } catch (e) { return { error: e.message }; } });
 ipcMain.handle('pr:openPage', (_e, url) => { if (/^https:\/\/www\.drvsky\.com\//.test(String(url))) shell.openExternal(url); });
 

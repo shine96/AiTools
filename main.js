@@ -174,6 +174,8 @@ ipcMain.handle('update:cancel', () => updater.cancel());
 ipcMain.handle('update:install', () => updater.install((p) => send('progress', { scope: 'update', phase: 'install', ...p })));
 ipcMain.handle('update:result', () => updater.takeResult());
 ipcMain.handle('update:open', (_e, url) => updater.openUrl(url));
+ipcMain.handle('update:getSource', () => updater.getSource());
+ipcMain.handle('update:setSource', (_e, v) => updater.setSource(v));
 
 app.whenReady().then(() => {
   if (!gotLock) return; // 已经有一个 AiTools 在运行，本进程正在退出

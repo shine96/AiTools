@@ -39,5 +39,7 @@ contextBridge.exposeInMainWorld('api', {
   cancelUpdate: () => ipcRenderer.invoke('update:cancel'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   updateResult: () => ipcRenderer.invoke('update:result'),
+  getUpdateSource: () => ipcRenderer.invoke('update:getSource'),
+  setUpdateSource: (v) => ipcRenderer.invoke('update:setSource', v),
   onProgress: (cb) => ipcRenderer.on('progress', (_e, d) => cb(d)),
 });

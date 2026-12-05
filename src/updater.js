@@ -17,6 +17,58 @@ const { spawn, execFile } = require('child_process');
 const REPO = 'shine96/AiTools';
 const UA = { 'User-Agent': 'AiTools-Updater' };
 
+// 更新源（在应用左下角选择，保存在 userData/update-settings.json）：
+//   auto   先连 GitHub，连不上时改用镜像站（默认）
+//   github 只用 GitHub
+//   mirror 始终用镜像站
+// 镜像站的用法是把镜像地址加在 GitHub 链接前面，例如 https://gh-proxy.com/https://github.com/…
+const DEFAULT_MIRROR = 'https://gh-proxy.com/';
+const SOURCES = ['auto', 'github', 'mirror'];
+const settingsFile = () => path.join(app.getPath('userData'), 'update-settings.json');
+// 镜像地址：必须是 https:// 开头的网址，统一以 / 结尾；不合法时返回 null
+function normalizeMirror(u) {
+  const v = String(u || '').trim();
+  if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/\S*)?$/i.test(v)) return null;
+  return v.endsWith('/') ? v : v + '/';
+}
+function getSource() {
+  let s = {};
+  try { s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { /* 还没有设置过 */ }
+  return { source: SOURCES.includes(s.source) ? s.source : 'auto', mirror: normalizeMirror(s.mirror) || DEFAULT_MIRROR, defaultMirror: DEFAULT_MIRROR };
+}
+function setSource({ source, mirror } = {}) {
+  if (!SOURCES.includes(source)) return { error: '未知的更新源' };
+  const m = normalizeMirror(mirror || DEFAULT_MIRROR);
+  if (!m) return { error: '镜像地址需要是以 https:// 开头的网址，例如 https://gh-proxy.com/' };
+  try { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify({ source, mirror: m })); }
+  catch (e) { return { error: '保存失败：' + e.message }; }
+  preferMirror = false;
+  return { ok: true, ...getSource() };
+}
+const mirrored = (url) => getSource().mirror + url;
+const mirrorHost = () => { try { return new URL(getSource().mirror).host; } catch { return '镜像站'; } };
+let preferMirror = false; // 「自动」模式下本次运行中直连 GitHub 失败过，之后直接用镜像
+
+// 请求一个地址：timeout 毫秒内没有收到响应就放弃；signal 用来中途取消（包括读取内容）
+async function fetchWithTimeout(url, { timeout = 10000, signal, headers = UA } = {}) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeout);
+  const onAbort = () => ac.abort();
+  if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
+  try {
+    const r = await net.fetch(url, { headers, signal: ac.signal });
+    return { r, ac };
+  } catch (e) {
+    if (ac.signal.aborted && !(signal && signal.aborted)) throw new Error('连接超时');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// GitHub 不可用（网络错误、超时、限流、服务器错误）时才换镜像；404 之类的正常结果不换
+const shouldFallback = (status) => status === 403 || status === 429 || status >= 500;
+
 const parseVer = (v) => String(v || '').replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
 function compareVer(a, b) {
   const x = parseVer(a), y = parseVer(b);
@@ -80,12 +132,28 @@ let aborter = null;
 
 async function check() {
   try {
-    const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: { ...UA, Accept: 'application/vnd.github+json' },
-    });
+    const api = `https://api.github.com/repos/${REPO}/releases/latest`;
+    const headers = { ...UA, Accept: 'application/vnd.github+json' };
+    const { source } = getSource();
+    let r = null, viaMirror = false, directError = '';
+    if (source === 'github' || (source === 'auto' && !preferMirror)) {
+      try { ({ r } = await fetchWithTimeout(api, { timeout: 8000, headers })); if (shouldFallback(r.status)) { directError = `HTTP ${r.status}`; r = null; } }
+      catch (e) { directError = e.message; }
+      if (!r && source === 'github') return { error: `连不上 GitHub（${directError}）。可以在左下角把更新源改为「自动」或「镜像站」` };
+    }
+    if (!r) {
+      try { ({ r } = await fetchWithTimeout(mirrored(api), { timeout: 15000, headers })); viaMirror = true; }
+      catch (e) {
+        return { error: (source === 'mirror' ? `镜像站 ${mirrorHost()} 连接失败` : `连不上 GitHub（${directError}），镜像站 ${mirrorHost()} 也连接失败`) + `：${e.message}。可以在左下角更换镜像地址` };
+      }
+      // 本项目已有发布的版本，镜像返回 404 等错误说明镜像地址不对
+      if (!r.ok) return { error: `镜像站 ${mirrorHost()} 返回 HTTP ${r.status}，请检查左下角「更新源」中的镜像地址` };
+      if (source === 'auto') preferMirror = true;
+    }
     if (r.status === 404) return { error: '还没有发布任何版本' };
     if (!r.ok) return { error: `GitHub 返回 HTTP ${r.status}` };
-    const d = await r.json();
+    let d;
+    try { d = JSON.parse(await r.text()); } catch { return { error: viaMirror ? `镜像站 ${mirrorHost()} 返回的不是 GitHub 的数据，请检查镜像地址` : 'GitHub 返回的数据无法识别' }; }
     const current = app.getVersion();
     const version = String(d.tag_name || '').replace(/^v/i, '');
     const { install, manual } = pickAssets(d.assets || []);
@@ -99,7 +167,10 @@ async function check() {
         .replace(/^##\s*更新日志\s*$/m, '').trim(),
       publishedAt: d.published_at,
       pageUrl: d.html_url,
-      manualUrl: manual ? manual.browser_download_url : d.html_url,
+      // 用镜像检查到的更新，「前往下载」也给镜像地址（浏览器多半同样连不上 GitHub）
+      manualUrl: manual ? (viaMirror ? mirrored(manual.browser_download_url) : manual.browser_download_url) : d.html_url,
+      mirror: viaMirror ? mirrorHost() : null,
+      source,
       assetName: install ? install.name : null,
       assetSize: install ? install.size : 0,
       canAutoInstall: !blocker,
@@ -110,7 +181,8 @@ async function check() {
   }
 }
 
-// 下载安装包：流式写入临时目录，边下边算 SHA-256；onProgress({ received, total, speed })
+// 下载安装包：流式写入临时目录，边下边算 SHA-256；onProgress({ received, total, speed, mirror })
+// 按更新源下载：「自动」先直连 GitHub，连不上、超时或中途卡住 30 秒时从头改用镜像；SHA-256 与 Release 公布的摘要比对
 async function download(onProgress) {
   if (!latest || !latest.install) return { error: '请先检查更新' };
   const asset = latest.install;
@@ -122,19 +194,58 @@ async function download(onProgress) {
   await fsp.mkdir(dir, { recursive: true });
   const file = path.join(dir, asset.name);
   const part = file + '.part';
-  aborter = new AbortController();
-  let out;
+  const user = (aborter = new AbortController());
+  const { source } = getSource();
+  const sources = source === 'mirror' ? [true] : source === 'github' ? [false] : preferMirror ? [true] : [false, true];
+  let lastError = '';
   try {
-    const r = await net.fetch(asset.browser_download_url, { headers: UA, signal: aborter.signal });
-    if (!r.ok || !r.body) throw new Error(`下载失败：HTTP ${r.status}`);
+    for (const viaMirror of sources) {
+      const url = viaMirror ? mirrored(asset.browser_download_url) : asset.browser_download_url;
+      const r = await downloadOnce(url, part, asset, user.signal, (p) => onProgress({ ...p, mirror: viaMirror ? mirrorHost() : null }));
+      if (user.signal.aborted) return { canceled: true };
+      if (r.ok) {
+        // GitHub 为 Release 附件提供 sha256 摘要，校验通过才允许安装
+        const expected = String(asset.digest || '').replace(/^sha256:/i, '').toLowerCase();
+        if (expected && expected !== r.sha256) { await fsp.rm(part, { force: true }); return { error: '文件校验失败（SHA-256 不一致），已放弃安装' }; }
+        await fsp.rename(part, file);
+        onProgress({ received: r.received, total: r.received, speed: 0, mirror: viaMirror ? mirrorHost() : null });
+        downloaded = { file, version: latest.version };
+        if (viaMirror && source === 'auto') preferMirror = true;
+        return { ok: true, verified: !!expected, mirror: viaMirror ? mirrorHost() : null };
+      }
+      lastError = viaMirror ? `镜像站 ${mirrorHost()}：${r.error}` : r.error;
+      if (!r.retry) break;
+    }
+    return { error: (lastError || '下载失败') + (source === 'github' ? '。可以在左下角把更新源改为「自动」或「镜像站」' : '') };
+  } finally {
+    await fsp.rm(part, { force: true }).catch(() => {});
+    aborter = null;
+  }
+}
+
+// 下载一次：返回 { ok, received, sha256 } 或 { error, retry }（retry 表示可以换镜像再试）
+async function downloadOnce(url, part, asset, signal, onProgress) {
+  let out = null, ac = null, stall = null;
+  try {
+    let r;
+    ({ r, ac } = await fetchWithTimeout(url, { timeout: 20000, signal }));
+    if (!r.ok || !r.body) return { error: `下载失败：HTTP ${r.status}`, retry: true };
     const total = Number(r.headers.get('content-length')) || asset.size || 0;
     const hash = crypto.createHash('sha256');
     out = fs.createWriteStream(part);
     const reader = r.body.getReader();
+    let stalled = false;
+    const kick = () => { clearTimeout(stall); stall = setTimeout(() => { stalled = true; ac.abort(); }, 30000); };
+    kick();
     let received = 0, lastTick = 0, lastBytes = 0, lastTime = Date.now(), speed = 0;
+    onProgress({ received: 0, total, speed: 0 });
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      let chunk;
+      try { chunk = await reader.read(); }
+      catch (e) { if (signal.aborted) return { error: '已取消' }; return { error: stalled ? '下载中断（30 秒没有收到数据）' : '下载中断：' + e.message, retry: true }; }
+      if (chunk.done) break;
+      kick();
+      const value = chunk.value;
       hash.update(value);
       received += value.length;
       if (!out.write(value)) await new Promise((res) => out.once('drain', res));
@@ -145,24 +256,17 @@ async function download(onProgress) {
         lastTick = now;
       }
     }
+    clearTimeout(stall);
     await new Promise((res, rej) => out.end((err) => (err ? rej(err) : res())));
     out = null;
-    if (asset.size && received !== asset.size) throw new Error('下载的文件不完整，请重试');
-    // GitHub 为 Release 附件提供 sha256 摘要，校验通过才允许安装
-    const expected = String(asset.digest || '').replace(/^sha256:/i, '').toLowerCase();
-    const actual = hash.digest('hex');
-    if (expected && expected !== actual) throw new Error('文件校验失败（SHA-256 不一致），已放弃安装');
-    await fsp.rename(part, file);
-    onProgress({ received, total: received, speed: 0 });
-    downloaded = { file, version: latest.version };
-    return { ok: true, verified: !!expected };
+    if (asset.size && received !== asset.size) return { error: '下载的文件不完整', retry: true };
+    return { ok: true, received, sha256: hash.digest('hex') };
   } catch (e) {
-    if (out) out.destroy();
-    await fsp.rm(part, { force: true }).catch(() => {});
-    if (aborter && aborter.signal.aborted) return { canceled: true };
-    return { error: e.message };
+    if (signal.aborted) return { error: '已取消' };
+    return { error: e.message, retry: true };
   } finally {
-    aborter = null;
+    clearTimeout(stall);
+    if (out) { const o = out; await new Promise((res) => { o.once('close', res); o.destroy(); }); }
   }
 }
 
@@ -332,7 +436,10 @@ async function takeResult() {
 
 // 只允许打开本项目在 GitHub 上的链接
 function openUrl(url) {
-  if (typeof url === 'string' && url.toLowerCase().startsWith(`https://github.com/${REPO}/`.toLowerCase())) return shell.openExternal(url);
+  if (typeof url !== 'string') return;
+  const u = url.toLowerCase();
+  const ok = [`https://github.com/${REPO}/`, mirrored(`https://github.com/${REPO}/`)].some((p) => u.startsWith(p.toLowerCase()));
+  if (ok) return shell.openExternal(url);
 }
 
-module.exports = { check, download, cancel, install, takeResult, openUrl, _test: { compareVer, pickAssets } };
+module.exports = { check, download, cancel, install, takeResult, openUrl, getSource, setSource, _test: { compareVer, pickAssets, mirrored, normalizeMirror } };

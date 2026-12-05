@@ -21,7 +21,15 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 .nav { text-align: left; background: none; border: 0; padding: 9px 10px; border-radius: 8px; color: var(--dim); }
 .nav:hover { background: var(--panel2); color: var(--text); }
 .nav.active { background: var(--accent); color: #fff; }
-.side-foot { margin-top: auto; color: var(--dim); font-size: 11px; padding: 0 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.side-foot { margin-top: auto; color: var(--dim); font-size: 11px; padding: 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.side-foot-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.src-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+.src-opt:has(input:checked) { border-color: var(--accent, #7c6cf0); }
+.src-opt input { margin-top: 3px; }
+.src-opt span { display: flex; flex-direction: column; gap: 2px; }
+.src-opt small { color: var(--dim); font-size: 12px; }
+.src-mirror { display: flex; align-items: center; gap: 8px; margin: 12px 0 8px; }
+.src-mirror .search { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 
 main { flex: 1; min-width: 0; position: relative; }
 .tab { display: none; flex-direction: column; height: 100%; }

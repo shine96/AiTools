@@ -4,6 +4,15 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.7.0 - 2026-12-05
+
+- New: tray icon and background running. AiTools shows an icon in the Windows notification area, the macOS menu bar or the Linux system tray.
+  - Closing the window hides AiTools to the tray, and it keeps running in the background. The first time, a notification tells you where to find it.
+  - Tray menu: **Show AiTools**, **Check for Updates**, **Minimize to tray on close** (untick it to quit when the window closes) and **Quit AiTools**.
+  - On Windows and Linux, click the tray icon to open the window. Opening AiTools again or clicking its Dock icon also brings back the window.
+  - While running in the background, AiTools checks for updates every 6 hours and sends a notification when a new version is available. Click the notification to open AiTools.
+  - Installing an update, shutting down and logging off still quit the app normally.
+
 ## 1.6.1 - 2026-12-05
 
 - Improved: **Update source** is now a dropdown at the bottom left that you set directly, instead of a dialog. The options are:

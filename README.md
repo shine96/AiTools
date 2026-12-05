@@ -175,6 +175,15 @@ The system rebuilds its cache as needed, so freed cache fills up again over time
 
 On macOS, allow AiTools to use the **Local Network** the first time you scan (**System Settings → Privacy & Security → Local Network**). DriverSky mostly offers Windows drivers, so on a Mac use driverless printing or the printer maker's macOS driver.
 
+### Tray and background running
+
+AiTools shows an icon in the Windows notification area (it may be under the ^ arrow), the macOS menu bar or the Linux system tray.
+
+- Closing the window hides AiTools to the tray, and it keeps running in the background. On Windows and Linux, click the tray icon to open the window. Opening AiTools again works too.
+- Right-click the tray icon (click it on macOS) for the menu: **Show AiTools**, **Check for Updates**, **Minimize to tray on close** and **Quit AiTools**.
+- To quit when the window closes, untick **Minimize to tray on close**.
+- While running in the background, AiTools checks for updates every 6 hours and sends a notification when a new version is available.
+
 ### Updates
 
 AiTools checks GitHub for a new version each time it starts. When one is found, it shows the version number and the changelog.

@@ -4,6 +4,15 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.6.1 - 2026-12-05
+
+- Improved: **Update source** is now a dropdown at the bottom left that you set directly, instead of a dialog. The options are:
+  - **Auto** (default): GitHub first, the gh-proxy.com mirror when GitHub can't be reached.
+  - **GitHub only**: never uses a mirror.
+  - **Mirror**: always checks and downloads through gh-proxy.com.
+  - **Custom mirror**: enter a mirror address below the dropdown, then press **Save** or Enter. An invalid address shows an error, and Esc goes back to the previous choice.
+- If you changed the mirror address in 1.6.0, the update switches you to **Custom mirror** with that address.
+
 ## 1.6.0 - 2026-12-05
 
 - New: update source. A new **Update source** item below **Check for Updates** at the bottom left lets you choose where updates are checked and downloaded from:

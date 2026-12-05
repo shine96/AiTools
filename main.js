@@ -3,17 +3,24 @@ const path = require('path');
 const junk = require('./src/junk');
 const appsImpl = process.platform === 'win32' ? require('./src/apps-win') : process.platform === 'linux' ? require('./src/apps-linux') : require('./src/apps-mac');
 
+const tray = require('./src/tray');
+
 let win;
+let quitting = false; // 真正退出（托盘菜单「退出」、安装更新、系统关机）时为 true，关闭窗口不再改为隐藏
+app.on('before-quit', () => { quitting = true; });
+
+// 显示主窗口（隐藏在托盘、最小化或已关闭时都能找回）
+function showWindow() {
+  if (!win || win.isDestroyed()) { createWindow(); return; }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
 
 // 只允许运行一个 AiTools：再次打开（例如连续双击图标）时不新开窗口，而是把已有窗口调到最前面
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
-app.on('second-instance', () => {
-  if (!win || win.isDestroyed()) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-});
+app.on('second-instance', () => { if (app.isReady()) showWindow(); });
 let lastApps = [];          // 最近一次扫描的应用列表（卸载时以此为准，不信任渲染进程传来的数据）
 let lastJunkPaths = new Set(); // 最近一次扫描出的可清理路径
 const leftoverCache = new Map(); // appId -> 残留路径集合
@@ -32,6 +39,14 @@ function createWindow() {
   });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // 关闭窗口时隐藏到托盘，应用在后台继续运行（托盘菜单里可以关掉）
+  win.on('session-end', () => { quitting = true; }); // Windows 注销或关机：直接退出，不能拦住
+  win.on('close', (e) => {
+    if (quitting || !tray.shouldHideOnClose()) return;
+    e.preventDefault();
+    win.hide();
+    tray.hintOnce();
+  });
 }
 
 const send = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data);
@@ -174,6 +189,8 @@ ipcMain.handle('update:cancel', () => updater.cancel());
 ipcMain.handle('update:install', () => updater.install((p) => send('progress', { scope: 'update', phase: 'install', ...p })));
 ipcMain.handle('update:result', () => updater.takeResult());
 ipcMain.handle('update:open', (_e, url) => updater.openUrl(url));
+// 窗口隐藏在托盘时，用系统通知提示（例如后台检查到新版本）
+ipcMain.handle('tray:notify', (_e, { title, body }) => { if (win && !win.isDestroyed() && !win.isVisible()) tray.notify(String(title).slice(0, 80), String(body).slice(0, 200)); });
 ipcMain.handle('update:getSource', () => updater.getSource());
 ipcMain.handle('update:setSource', (_e, v) => updater.setSource(v));
 
@@ -182,6 +199,10 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = 'dark'; // 系统对话框、右键菜单、滚动条等原生控件也使用深色
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
   createWindow();
+  tray.setupTray({ iconPath: path.join(__dirname, 'build', 'icon.png'), showWindow, onCheckUpdate: () => send('tray', 'checkUpdate') });
+  tray.setNotifyClick(showWindow);
+  // macOS / Linux 关机：直接退出
+  require('electron').powerMonitor.on('shutdown', () => { quitting = true; app.quit(); });
 });
 app.on('window-all-closed', () => app.quit());
-app.on('activate', () => { if (gotLock && BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on('activate', () => { if (gotLock) showWindow(); }); // macOS：点程序坞图标时显示隐藏的窗口

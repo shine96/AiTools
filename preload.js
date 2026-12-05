@@ -42,4 +42,6 @@ contextBridge.exposeInMainWorld('api', {
   getUpdateSource: () => ipcRenderer.invoke('update:getSource'),
   setUpdateSource: (v) => ipcRenderer.invoke('update:setSource', v),
   onProgress: (cb) => ipcRenderer.on('progress', (_e, d) => cb(d)),
+  onTray: (cb) => ipcRenderer.on('tray', (_e, d) => cb(d)),
+  trayNotify: (title, body) => ipcRenderer.invoke('tray:notify', { title, body }),
 });

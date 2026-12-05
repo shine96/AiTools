@@ -932,8 +932,12 @@ async function checkUpdate(manual) {
   btn.disabled = false; btn.textContent = '检查更新';
   if (info.error) { if (manual) toast('检查更新失败：' + info.error, 4000); return; }
   if (!info.hasUpdate) { if (manual) toast(`已是最新版本 v${info.current}`); return; }
+  const isNew = !updateInfo || updateInfo.latest !== info.latest;
   updateInfo = info;
   $('#updPillText').textContent = `新版本 v${info.latest}`;
+  // 窗口隐藏在托盘时（后台检查），用系统通知提示一次
+  if (document.hidden && isNew) api.trayNotify(`AiTools 有新版本 v${info.latest}`, '点击打开 AiTools 查看更新内容并更新。');
+  if (document.hidden) { $('#updPill').hidden = false; return; } // 打开窗口后点右上角「新版本」即可更新
   showUpdateDialog();
 }
 
@@ -1110,3 +1114,6 @@ api.getUpdateSource().then(showSource);
 $('#updPill').onclick = showUpdateDialog;
 showUpdateResult();
 setTimeout(() => checkUpdate(false), 2500); // 启动后自动检查一次（失败时不打扰）
+// 在托盘后台运行时每 6 小时检查一次；托盘菜单「检查更新」手动检查
+setInterval(() => checkUpdate(false), 6 * 3600 * 1000);
+api.onTray((cmd) => { if (cmd === 'checkUpdate') checkUpdate(true); });

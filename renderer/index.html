@@ -49,7 +49,18 @@
     </nav>
     <div class="side-foot">
       <div class="side-foot-row"><span id="envInfo"></span><button id="btnUpdate" class="link upd-link">检查更新</button></div>
-      <div class="side-foot-row"><button id="btnSrc" class="link upd-link" title="选择从哪里检查和下载更新">更新源：自动</button></div>
+      <label class="side-foot-row src-row" title="选择从哪里检查和下载更新">更新源
+        <select id="srcSel" class="select src-sel">
+          <option value="auto">自动</option>
+          <option value="github">仅 GitHub</option>
+          <option value="mirror">镜像站</option>
+          <option value="custom">自定义镜像站</option>
+        </select>
+      </label>
+      <div id="srcCustom" class="src-custom" hidden>
+        <div class="src-custom-row"><input id="srcUrl" class="search" placeholder="https://…/" spellcheck="false" /><button id="srcSave" class="btn sm">保存</button></div>
+        <div id="srcMsg" class="src-msg"></div>
+      </div>
     </div>
   </aside>
 

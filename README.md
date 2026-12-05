@@ -183,7 +183,7 @@ AiTools checks GitHub for a new version each time it starts. When one is found, 
   - On macOS this works when the app is in your **Applications** folder. If it isn't, the button changes to **Go to Download** and opens the download in your browser.
 - Click **Later** to dismiss the window. A small **New version** badge then stays at the top right of the window; click it to open the update window again.
 - To check by hand, click **Check for Updates** at the bottom left.
-- Can't reach GitHub? Click **Update source** at the bottom left. **Auto** (the default) tries GitHub first and switches to a mirror when GitHub can't be reached. **GitHub only** never uses a mirror. **Mirror** always uses one. The mirror address can be changed (default `https://gh-proxy.com/`); it is put in front of the GitHub link, so other mirrors of the same kind work too. Downloads are still checked against the release's SHA-256.
+- Can't reach GitHub? Use the **Update source** dropdown at the bottom left. **Auto** (the default) tries GitHub first and switches to the mirror `https://gh-proxy.com/` when GitHub can't be reached. **GitHub only** never uses a mirror. **Mirror** always uses gh-proxy.com. **Custom mirror** shows a box for your own mirror address; press **Save** or Enter. The address is put in front of the GitHub link, so any mirror of that kind works. Downloads are still checked against the release's SHA-256.
 
 You can find every version's changes in the [changelog](CHANGELOG.en.md).
 

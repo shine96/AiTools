@@ -946,7 +946,7 @@ async function showUpdateDialog() {
     ? `点击「立即更新」将自动下载 <code>${esc(info.assetName)}</code>（${fmt(info.assetSize)}），下载完成后自动安装并重新打开，安装过程会显示进度。`
     : `暂时无法自动安装：${esc(info.blocker || '未知原因')}。点击「前往下载」在浏览器中下载新版本。`;
   $('#mTitle').textContent = `发现新版本 v${info.latest}`;
-  const mirrorNote = !info.mirror ? '' : `<p class="upd-tip" style="margin-top:0">${info.source === 'mirror' ? '正在使用镜像站' : '连不上 GitHub，已改用镜像站'} <b>${esc(info.mirror)}</b> 检查和下载更新（可在左下角「更新源」中更改）。</p>`;
+  const mirrorNote = !info.mirror ? '' : `<p class="upd-tip" style="margin-top:0">${info.source === 'auto' ? '连不上 GitHub，已改用镜像站' : '正在使用镜像站'} <b>${esc(info.mirror)}</b> 检查和下载更新（可在左下角「更新源」中更改）。</p>`;
   $('#mBody').innerHTML = `${mirrorNote}<div class="upd-head"><span>当前 <b>v${esc(info.current)}</b></span><span class="arrow">→</span><span>最新 <b>v${esc(info.latest)}</b></span>${date ? `<span>发布于 ${esc(date)}</span>` : ''}</div>
     <div style="font-weight:600;margin-bottom:6px">更新日志</div>
     <div class="notes">${mdToHtml(info.notes || '')}</div>
@@ -1071,35 +1071,41 @@ $('#mBody').addEventListener('click', (e) => {
 });
 $('#btnUpdate').onclick = () => checkUpdate(true);
 
-// ================= 更新源（左下角） =================
-const SRC_LABEL = { auto: '自动', github: '仅 GitHub', mirror: '镜像站' };
+// ================= 更新源（左下角下拉框） =================
+// 自动 / 仅 GitHub / 镜像站（gh-proxy.com）/ 自定义镜像站（在下方输入地址）
+const SRC_LABEL = { auto: '自动', github: '仅 GitHub', mirror: '镜像站', custom: '自定义镜像站' };
+let srcSaved = null; // 最近一次保存的设置
+function srcMsg(text, err) { $('#srcMsg').textContent = text || ''; $('#srcMsg').classList.toggle('err', !!err); }
 function showSource(s) {
-  $('#btnSrc').textContent = `更新源：${SRC_LABEL[s.source]}`;
-  $('#btnSrc').title = s.source === 'github' ? '只从 GitHub 检查和下载更新' : `镜像地址：${s.mirror}`;
+  srcSaved = s;
+  $('#srcSel').value = s.source;
+  $('#srcSel').title = s.source === 'github' ? '只从 GitHub 检查和下载更新'
+    : s.source === 'auto' ? `先连接 GitHub，连不上时改用镜像站 ${s.defaultMirror}`
+    : `通过 ${s.mirror} 检查和下载更新`;
+  $('#srcCustom').hidden = s.source !== 'custom';
+  if (s.source === 'custom') { $('#srcUrl').value = s.custom; srcMsg('镜像地址会加在 GitHub 链接前面使用'); }
 }
-async function pickSource(err, typed) {
-  const s = await api.getUpdateSource();
-  const cur = typed || s;
-  const opt = (v, t, d) => `<label class="src-opt"><input type="radio" name="updSrc" value="${v}" ${cur.source === v ? 'checked' : ''} /><span><b>${t}</b><small>${d}</small></span></label>`;
-  const shown = modal({
-    title: '更新源', ok: '保存', okClass: 'primary',
-    body: `${err ? `<div class="pr-note" style="color:var(--danger);margin-top:0">${esc(err)}</div>` : ''}
-      ${opt('auto', '自动（推荐）', '先连接 GitHub，连不上时改用镜像站')}
-      ${opt('github', '仅 GitHub', '只从 GitHub 检查和下载更新，不使用镜像站')}
-      ${opt('mirror', '镜像站', '始终通过镜像站检查和下载更新')}
-      <div class="src-mirror"><span>镜像地址</span><input id="srcMirror" class="search" value="${esc(cur.mirror)}" spellcheck="false" placeholder="${esc(s.defaultMirror)}" /><button class="btn ghost sm" id="srcDefault" type="button">恢复默认</button></div>
-      <div class="pr-note">镜像地址会加在 GitHub 链接前面使用，例如 <code>${esc(s.defaultMirror)}https://github.com/…</code>，可以换成其它同类镜像站。镜像站由第三方提供，下载的安装包会与 Release 公布的 SHA-256 比对。</div>`,
-  });
-  $('#srcDefault').onclick = () => { $('#srcMirror').value = s.defaultMirror; };
-  if (!(await shown)) return;
-  const v = { source: $('input[name=updSrc]:checked').value, mirror: $('#srcMirror').value };
-  const r = await api.setUpdateSource(v);
-  if (r.error) return pickSource(r.error, v);
-  closeModal();
+async function saveSource(source) {
+  const r = await api.setUpdateSource({ source, custom: $('#srcUrl').value });
+  if (r.error) { srcMsg(r.error, true); return false; }
   showSource(r);
-  toast(`更新源已改为「${SRC_LABEL[r.source]}」`);
+  toast(source === 'custom' ? `已改用自定义镜像站 ${new URL(r.mirror).host}` : `更新源已改为「${SRC_LABEL[source]}」`);
+  return true;
 }
-$('#btnSrc').onclick = () => pickSource();
+$('#srcSel').onchange = () => {
+  const v = $('#srcSel').value;
+  if (v !== 'custom') { saveSource(v); return; }
+  // 自定义：先填地址，点「保存」或回车后才生效
+  $('#srcCustom').hidden = false;
+  $('#srcUrl').value = (srcSaved && srcSaved.custom) || '';
+  srcMsg('输入镜像地址，例如 https://gh-proxy.com/，然后点「保存」');
+  $('#srcUrl').focus();
+};
+$('#srcSave').onclick = () => saveSource('custom');
+$('#srcUrl').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') saveSource('custom');
+  if (e.key === 'Escape' && srcSaved) showSource(srcSaved); // 放弃修改，恢复原来的选择
+});
 api.getUpdateSource().then(showSource);
 $('#updPill').onclick = showUpdateDialog;
 showUpdateResult();

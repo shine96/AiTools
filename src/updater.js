@@ -17,13 +17,14 @@ const { spawn, execFile } = require('child_process');
 const REPO = 'shine96/AiTools';
 const UA = { 'User-Agent': 'AiTools-Updater' };
 
-// 更新源（在应用左下角选择，保存在 userData/update-settings.json）：
-//   auto   先连 GitHub，连不上时改用镜像站（默认）
+// 更新源（在应用左下角的下拉框选择，保存在 userData/update-settings.json）：
+//   auto   先连 GitHub，连不上时改用默认镜像站（默认）
 //   github 只用 GitHub
-//   mirror 始终用镜像站
+//   mirror 始终用默认镜像站 gh-proxy.com
+//   custom 始终用用户填写的镜像站
 // 镜像站的用法是把镜像地址加在 GitHub 链接前面，例如 https://gh-proxy.com/https://github.com/…
 const DEFAULT_MIRROR = 'https://gh-proxy.com/';
-const SOURCES = ['auto', 'github', 'mirror'];
+const SOURCES = ['auto', 'github', 'mirror', 'custom'];
 const settingsFile = () => path.join(app.getPath('userData'), 'update-settings.json');
 // 镜像地址：必须是 https:// 开头的网址，统一以 / 结尾；不合法时返回 null
 function normalizeMirror(u) {
@@ -31,20 +32,33 @@ function normalizeMirror(u) {
   if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/\S*)?$/i.test(v)) return null;
   return v.endsWith('/') ? v : v + '/';
 }
+// { source, custom（自定义镜像地址，可能为空）, mirror（实际使用的镜像地址）, defaultMirror }
 function getSource() {
   let s = {};
   try { s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { /* 还没有设置过 */ }
-  return { source: SOURCES.includes(s.source) ? s.source : 'auto', mirror: normalizeMirror(s.mirror) || DEFAULT_MIRROR, defaultMirror: DEFAULT_MIRROR };
+  // 1.6.0 只有一个可修改的镜像地址（mirror 字段）：改过的地址当作自定义镜像站
+  const old = normalizeMirror(s.mirror);
+  const legacy = s.custom === undefined && old && old !== DEFAULT_MIRROR ? old : '';
+  const custom = normalizeMirror(s.custom) || legacy;
+  let source = SOURCES.includes(s.source) ? s.source : 'auto';
+  if (legacy && source === 'mirror') source = 'custom';
+  if (source === 'custom' && !custom) source = 'auto';
+  return { source, custom, mirror: source === 'custom' ? custom : DEFAULT_MIRROR, defaultMirror: DEFAULT_MIRROR };
 }
-function setSource({ source, mirror } = {}) {
+function setSource({ source, custom } = {}) {
   if (!SOURCES.includes(source)) return { error: '未知的更新源' };
-  const m = normalizeMirror(mirror || DEFAULT_MIRROR);
-  if (!m) return { error: '镜像地址需要是以 https:// 开头的网址，例如 https://gh-proxy.com/' };
-  try { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify({ source, mirror: m })); }
+  const prev = getSource();
+  let c = prev.custom;
+  if (source === 'custom') {
+    c = normalizeMirror(custom);
+    if (!c) return { error: '请输入以 https:// 开头的镜像地址，例如 https://gh-proxy.com/' };
+  }
+  try { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify({ source, custom: c })); }
   catch (e) { return { error: '保存失败：' + e.message }; }
   preferMirror = false;
   return { ok: true, ...getSource() };
 }
+const alwaysMirror = (source) => source === 'mirror' || source === 'custom';
 const mirrored = (url) => getSource().mirror + url;
 const mirrorHost = () => { try { return new URL(getSource().mirror).host; } catch { return '镜像站'; } };
 let preferMirror = false; // 「自动」模式下本次运行中直连 GitHub 失败过，之后直接用镜像
@@ -144,10 +158,10 @@ async function check() {
     if (!r) {
       try { ({ r } = await fetchWithTimeout(mirrored(api), { timeout: 15000, headers })); viaMirror = true; }
       catch (e) {
-        return { error: (source === 'mirror' ? `镜像站 ${mirrorHost()} 连接失败` : `连不上 GitHub（${directError}），镜像站 ${mirrorHost()} 也连接失败`) + `：${e.message}。可以在左下角更换镜像地址` };
+        return { error: (alwaysMirror(source) ? `镜像站 ${mirrorHost()} 连接失败` : `连不上 GitHub（${directError}），镜像站 ${mirrorHost()} 也连接失败`) + `：${e.message}。可以在左下角更换更新源` };
       }
       // 本项目已有发布的版本，镜像返回 404 等错误说明镜像地址不对
-      if (!r.ok) return { error: `镜像站 ${mirrorHost()} 返回 HTTP ${r.status}，请检查左下角「更新源」中的镜像地址` };
+      if (!r.ok) return { error: `镜像站 ${mirrorHost()} 返回 HTTP ${r.status}，请在左下角更换更新源或镜像地址` };
       if (source === 'auto') preferMirror = true;
     }
     if (r.status === 404) return { error: '还没有发布任何版本' };
@@ -196,7 +210,7 @@ async function download(onProgress) {
   const part = file + '.part';
   const user = (aborter = new AbortController());
   const { source } = getSource();
-  const sources = source === 'mirror' ? [true] : source === 'github' ? [false] : preferMirror ? [true] : [false, true];
+  const sources = alwaysMirror(source) ? [true] : source === 'github' ? [false] : preferMirror ? [true] : [false, true];
   let lastError = '';
   try {
     for (const viaMirror of sources) {

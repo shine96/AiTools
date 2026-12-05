@@ -4,6 +4,14 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.5.2 - 2026-12-05
+
+- Fixed: when a printer needed a separately installed driver, clicking **Next** in the driver installer made AiTools report that no driver was found. Many driver installers are only launchers that unpack and start the real installer, then exit, so AiTools thought the installation was over.
+  - Windows: AiTools waits until the installer and every program it starts (including the installer that asks for administrator rights) have exited, then checks for the new driver. If Windows hasn't registered the driver yet, it keeps checking for up to 60 seconds.
+  - If the installer leaves a program running, such as a printer status monitor, AiTools continues once it finds a matching new driver instead of waiting forever.
+  - macOS and Linux: AiTools keeps checking for a new driver and continues when one appears.
+  - While waiting, it shows which installer is running and how long it has waited, with **I've finished installing** (check now) and **Cancel** buttons.
+
 ## 1.5.1 - 2026-12-04
 
 - Fixed: after you clicked **Update Now**, the app quit and installed silently in the background with no progress shown ([#1](https://github.com/shine96/AiTools/issues/1)).

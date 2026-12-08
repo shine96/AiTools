@@ -73,6 +73,7 @@ AiTools finds these files, explains what each one is, and lets you choose what t
 - **Shows each printer's model**, address, protocols (IPP, RAW 9100, LPD), location, color and duplex support, and whether it is already added to this computer.
 - **Adds the printer in one click.** Printers that support driverless printing (AirPrint, IPP Everywhere, Mopria) are added without installing anything. Otherwise AiTools uses a matching driver that is already installed.
 - **Downloads a missing driver from DriverSky** (drvsky.com, a Chinese driver site; Windows drivers only). You choose the driver, and before anything runs you see the file name, size, source, SHA-256 and digital signature. After the installer finishes, AiTools adds the printer with the new driver.
+- **Repairs shared printers on Windows.** For printers shared from another computer (`\\host\printer`), AiTools checks the print spooler, the connection to the host (ports 445 and 135, share access, guest access) and the settings behind common errors such as 0x0000011b, 0x00000709 and 0x00000bcb. It then applies the fixes you tick with one administrator prompt, and can connect or reconnect the printer.
 
 ## Download
 
@@ -174,6 +175,16 @@ The system rebuilds its cache as needed, so freed cache fills up again over time
 4. If the computer has no driver for it, AiTools searches DriverSky and lists the drivers that match your system. Pick one, check the file details, and click **Run Installer**. You can also pick a driver that is already installed, or a generic driver, instead.
 
 On macOS, allow AiTools to use the **Local Network** the first time you scan (**System Settings → Privacy & Security → Local Network**). DriverSky mostly offers Windows drivers, so on a Mac use driverless printing or the printer maker's macOS driver.
+
+### Repair a shared printer (Windows)
+
+1. Choose **Printers** on the left, then **Shared Printer Repair** at the top.
+2. Enter the shared printer's address, for example `\\192.168.1.5\HP`. Leave it empty to check only this computer, for example when this computer shares a printer with others.
+3. If Windows showed an error code, pick it under **Error**. Then click **Start Check**.
+4. Recommended fixes are already ticked. Click **Fix Selected** and allow the administrator prompt. Fixes labeled **Lowers security** are only for trusted office or home networks.
+5. Click **Connect** next to one of the host's printers, or **Reconnect** next to a shared printer that is offline.
+
+If the host asks for a password, click **Open Host** and sign in with an account **on the host**, ticking **Remember my credentials**.
 
 ### Tray and background running
 

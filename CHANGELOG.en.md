@@ -4,6 +4,16 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.8.0 - 2026-12-08
+
+- New: shared printer repair (Windows). The **Printers** page has a new **Shared Printer Repair** view for printers shared from another computer (`\\host\printer`) that won't connect or show an error:
+  - Enter the shared printer's address (or leave it empty to check only this computer), and optionally pick the error you see, such as 0x0000011b, 0x00000709, 0x00000bcb, 0x0000007e, 0x80070035 or print jobs that are stuck.
+  - It checks the print spooler and the network sharing services, stuck print jobs, and connected shared printers that are offline. For the host it checks whether it can be found and reached (ports 445 and 135), whether its shares can be opened (access denied, wrong password, guest access blocked and so on), and which printers it shares.
+  - When this computer shares printers with others, it also checks the Server service, the firewall's File and Printer Sharing rules and the network type.
+  - Tick the fixes and run them in one go, with a single administrator prompt: restart the print spooler, clear stuck print jobs, connect to shared printers over named pipes (fixes 0x0000011b and 0x00000709), fix setting the default printer, start the network sharing services, allow sharing through the firewall, and set the network to private.
+  - Fixes that lower security (installing drivers from the host, guest access, turning off the print RPC encryption requirement) are labeled and explained. They are only ticked when the check calls for them, and you confirm them again before they run.
+  - Connect to a printer the host shares, or reconnect a shared printer that is offline. If connecting fails, AiTools shows the error code and its cause, and can check again with that code filled in.
+
 ## 1.7.0 - 2026-12-05
 
 - New: tray icon and background running. AiTools shows an icon in the Windows notification area, the macOS menu bar or the Linux system tray.

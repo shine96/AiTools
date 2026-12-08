@@ -180,6 +180,14 @@ ipcMain.handle('pr:install', async (_e, { id, before }) => {
 ipcMain.handle('pr:installControl', (_e, action) => printers.installControl(action));
 ipcMain.handle('pr:driverAfter', async (_e, { id, before, infNames }) => { try { return await printers.driverAfterInstall(id, before, infNames); } catch (e) { return { error: e.message }; } });
 ipcMain.handle('pr:openPage', (_e, url) => { if (/^https:\/\/www\.drvsky\.com\//.test(String(url))) shell.openExternal(url); });
+// 共享打印机故障检测和修复（Windows）
+const prShare = require('./src/printer-share');
+ipcMain.handle('prs:meta', () => ({ errors: prShare.ERRORS, supported: prShare.supported() }));
+ipcMain.handle('prs:diagnose', async (_e, opts) => { try { return await prShare.diagnose(opts); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('prs:repair', async (_e, ids) => { try { return await prShare.repair(Array.isArray(ids) ? ids : []); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('prs:connect', async (_e, target) => { try { return await prShare.connect(target); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('prs:reconnect', async (_e, name) => { try { return await prShare.reconnect(name); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('prs:openHost', (_e, target) => prShare.openHost(target));
 
 // ---- 应用内更新（见 src/updater.js） ----
 const updater = require('./src/updater');

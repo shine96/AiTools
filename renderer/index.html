@@ -209,9 +209,16 @@
       <header class="top">
         <div>
           <h1>打印机</h1>
-          <p class="sub">扫描局域网中的网络打印机并添加到这台电脑，缺少驱动时自动从驱动天空下载</p>
+          <p class="sub">扫描局域网中的网络打印机并添加到这台电脑，缺少驱动时自动从驱动天空下载；修复共享打印机连接不上、报错等问题</p>
         </div>
       </header>
+      <div class="filters">
+        <div class="chips" id="prMode">
+          <button class="chip active" data-m="net">网络打印机</button>
+          <button class="chip" data-m="share">共享打印机修复</button>
+        </div>
+      </div>
+      <div id="prNet" class="pr-view">
       <div class="pr-form">
         <label class="pr-f">网卡<select id="prIface" class="select"></select></label>
         <label class="pr-f">IP 地址<input id="prIp" class="search" placeholder="192.168.1.10" spellcheck="false"></label>
@@ -224,6 +231,21 @@
         <div>选择网卡或输入 IP 和子网掩码，点击「扫描打印机」</div>
       </div>
       <div id="prList" class="list pr-list"></div>
+      </div>
+      <div id="prShare" class="pr-view" hidden>
+        <div class="pr-form">
+          <label class="pr-f">共享打印机地址（可不填）<input id="shTarget" class="search sh-target" placeholder="\\192.168.1.5\HP 或 192.168.1.5" spellcheck="false"></label>
+          <label class="pr-f">遇到的错误<select id="shCode" class="select"><option value="">不清楚 / 没有错误代码</option></select></label>
+          <button id="btnShCheck" class="btn primary">开始检测</button>
+          <button id="btnShConnect" class="btn" hidden>连接打印机</button>
+        </div>
+        <div id="shHint" class="pr-range">输入别的电脑共享的打印机地址，例如 \\192.168.1.5\HP；只检查这台电脑时可以不填。这台电脑共享打印机给别人时，也在这里检测。</div>
+        <div id="shEmpty" class="empty">
+          <div class="big"><svg class="i"><use href="#i-printer"/></svg></div>
+          <div>点击「开始检测」，检查打印服务、和主机的连接以及常见错误代码相关的系统设置</div>
+        </div>
+        <div id="shResult" class="list sh-result" hidden></div>
+      </div>
     </section>
   </main>
 

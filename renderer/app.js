@@ -901,6 +901,150 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'prOpenPg' && prLastPage) api.prOpenPage(prLastPage);
 });
 
+// ---------------- 共享打印机修复（Windows） ----------------
+let shMeta = null, shLast = null;
+document.querySelector('#prMode').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  document.querySelectorAll('#prMode .chip').forEach((c) => c.classList.toggle('active', c === b));
+  $('#prNet').hidden = b.dataset.m !== 'net';
+  $('#prShare').hidden = b.dataset.m !== 'share';
+  if (b.dataset.m === 'share') shEnter();
+});
+const shHasShare = (s) => /^\s*(?:smb:)?[\\/]{0,2}[A-Za-z0-9._-]+[\\/][^\\/]/.test(s);
+async function shEnter() {
+  if (shMeta) return;
+  shMeta = await api.prsMeta();
+  $('#shCode').innerHTML += shMeta.errors.map((e) => `<option value="${esc(e.code)}">${esc(e.title)}</option>`).join('');
+  if (!shMeta.supported) {
+    ['#shTarget', '#shCode', '#btnShCheck'].forEach((s) => ($(s).disabled = true));
+    $('#shHint').textContent = '';
+    $('#shEmpty').lastElementChild.textContent = '共享打印机修复用于 Windows 电脑之间共享的打印机，只能在 Windows 上使用';
+  }
+}
+$('#shTarget').addEventListener('input', () => { $('#btnShConnect').hidden = !shHasShare($('#shTarget').value); });
+$('#shTarget').addEventListener('keydown', (e) => { if (e.key === 'Enter') shCheck(); });
+$('#btnShCheck').onclick = () => shCheck();
+$('#btnShConnect').onclick = () => shConnect($('#shTarget').value.trim());
+
+async function shCheck() {
+  const target = $('#shTarget').value.trim();
+  busy(true, target ? '正在检测这台电脑和主机…' : '正在检测这台电脑…');
+  let r;
+  try { r = await api.prsDiagnose(target, $('#shCode').value); } catch (e) { r = { error: e.message }; }
+  busy(false);
+  if (r.unsupported) { toast('共享打印机修复只能在 Windows 上使用'); return; }
+  if (r.error) { toast(r.error, 5000); return; }
+  shLast = r; shRender();
+}
+
+function shRender() {
+  const r = shLast;
+  const sharePath = (p) => `\\\\${r.host}\\${p.shareName || p.name}`;
+  const connected = new Set(r.connections.map((c) => c.name.toLowerCase()));
+  const rows = r.checks.map((c, i) => `
+    <div class="sh-row"><span class="sh-dot ${c.status}"></span>
+      <div><div>${esc(c.title)}</div>${c.detail ? `<div class="d">${esc(c.detail)}</div>` : ''}</div>
+      <div class="act">${c.openHost ? '<button class="btn sm" data-openhost>打开主机</button>' : ''}${c.reconnect ? `<button class="btn sm" data-reconnect="${i}">重新连接</button>` : ''}</div>
+    </div>`).join('');
+  const fixRow = (f) => `
+    <label class="sh-row"><input type="checkbox" data-fix="${esc(f.id)}" ${f.recommended ? 'checked' : ''}>
+      <div><div class="n">${esc(f.title)}${f.admin ? '<span class="badge sys">需要管理员</span>' : ''}${f.risk ? '<span class="badge caution">降低安全性</span>' : ''}</div>
+        <div class="d">${esc(f.desc)}</div>${f.risk ? `<div class="risk">${esc(f.risk)}</div>` : ''}</div><span></span>
+    </label>`;
+  const rec = r.fixes.filter((f) => f.recommended), other = r.fixes.filter((f) => !f.recommended);
+  const hp = r.hostPrinters || [];
+  $('#shEmpty').hidden = true;
+  $('#shResult').hidden = false;
+  $('#shResult').innerHTML = `
+    <div class="sh-sum">${r.problems ? `<b class="bad">发现 ${r.problems} 个问题</b>` : '<b>没有发现问题</b>'}<span>${esc(r.os)}</span></div>
+    <div class="sh-box">${rows}</div>
+    ${hp.length ? `<div class="sh-sec">主机 ${esc(r.host)} 上共享的打印机</div>
+      <div class="sh-box">${hp.map((p) => `
+        <div class="sh-row"><span class="sh-dot ${/Offline|Error/i.test(p.status) ? 'warn' : 'ok'}"></span>
+          <div><div>${esc(sharePath(p))}</div><div class="d">${esc(p.name)}${p.driver ? ' · 驱动 ' + esc(p.driver) : ''}</div></div>
+          <div class="act">${connected.has(sharePath(p).toLowerCase()) ? '<span class="badge sys">已连接</span>' : `<button class="btn primary sm" data-connect="${esc(sharePath(p))}">连接</button>`}</div>
+        </div>`).join('')}</div>` : ''}
+    ${r.fixes.length ? `<div class="sh-sec">${rec.length ? '建议的修复' : '可以尝试的修复'}<button id="btnShFix" class="btn primary sm">修复所选</button></div>
+      <div class="sh-box">${(rec.length ? rec : other).map(fixRow).join('')}</div>
+      ${rec.length && other.length ? `<div class="sh-sec">其他可选修复</div><div class="sh-box">${other.map(fixRow).join('')}</div>` : ''}` : ''}`;
+  shFixCount();
+}
+function shFixCount() {
+  const b = $('#btnShFix'); if (!b) return;
+  const n = document.querySelectorAll('#shResult [data-fix]:checked').length;
+  b.textContent = n ? `修复所选（${n}）` : '修复所选'; b.disabled = !n;
+}
+$('#shResult').addEventListener('change', (e) => { if (e.target.matches('[data-fix]')) shFixCount(); });
+$('#shResult').addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.id === 'btnShFix') return shRepair();
+  if (t.matches('[data-openhost]')) return shOpenHost();
+  if (t.matches('[data-connect]')) return shConnect(t.dataset.connect);
+  if (t.matches('[data-reconnect]')) return shConnect(shLast.checks[+t.dataset.reconnect].reconnect, true);
+});
+
+async function shOpenHost() {
+  const r = await api.prsOpenHost(shLast && shLast.host ? shLast.host : $('#shTarget').value.trim());
+  if (r.error) { toast(r.error); return; }
+  await modal({ title: '登录主机', ok: '', cancel: '好的', body: `<div class="pr-note">已在资源管理器中打开主机。如果弹出登录窗口，请输入<b>主机上</b>的用户名和密码，并勾选「记住我的凭据」。能看到主机的共享后，回到这里重新检测。</div>` });
+}
+
+async function shRepair() {
+  const ids = [...document.querySelectorAll('#shResult [data-fix]:checked')].map((x) => x.dataset.fix);
+  const fixes = shLast.fixes.filter((f) => ids.includes(f.id));
+  if (!fixes.length) return;
+  const risky = fixes.filter((f) => f.risk);
+  const ok = await modal({ title: `执行 ${fixes.length} 项修复`, okClass: 'primary', ok: '开始修复',
+    body: `<div class="pr-note">${fixes.map((f) => '· ' + esc(f.title)).join('<br>')}</div>
+      ${risky.length ? `<div class="pr-note" style="color:var(--warn)">${risky.map((f) => `「${esc(f.title)}」${esc(f.risk)}`).join('<br>')}</div>` : ''}
+      ${fixes.some((f) => f.admin) ? '<div class="pr-note">需要管理员权限，接下来会弹出「用户账户控制」窗口，请点「是」。</div>' : ''}` });
+  if (!ok) return;
+  closeModal();
+  busy(true, '正在修复…');
+  let r;
+  try { r = await api.prsRepair(ids); } catch (e) { r = { error: e.message }; }
+  busy(false);
+  if (r.canceled && !(r.done || []).length) { toast('已取消'); return; }
+  const title = (id) => (shLast.fixes.find((f) => f.id === id) || { title: id }).title;
+  const failed = Object.entries(r.failed || {});
+  const done = r.done || [];
+  const path = $('#shTarget').value.trim();
+  const again = await modal({ title: r.error ? '修复失败' : failed.length ? '部分修复没有完成' : '修复完成',
+    okClass: 'primary', ok: shHasShare(path) && done.length ? '连接打印机' : '', cancel: '好的',
+    body: `${done.length ? `<div class="pr-note">已完成：${done.map((id) => esc(title(id))).join('、')}</div>` : ''}
+      ${failed.map(([id, m]) => `<div class="pr-note" style="color:var(--danger)">${esc(id === 'restart' ? '重启打印服务' : title(id))}：${esc(m)}</div>`).join('')}
+      ${r.error ? `<div class="pr-note" style="color:var(--danger)">${esc(r.error)}</div>` : ''}
+      ${done.includes('guest') ? '<div class="pr-note">来宾访问的设置可能需要重启电脑后才生效。</div>' : ''}
+      <div class="pr-note">关闭这个窗口后会重新检测。</div>` });
+  if (again) { closeModal(); await shConnect(path); return; }
+  shCheck();
+}
+
+// 连接共享打印机；reconnect：先删除已有的连接
+async function shConnect(path, reconnect = false) {
+  if (!path) return;
+  busy(true, `正在连接 ${path}…（可能会弹出安装驱动的确认窗口）`);
+  let r;
+  try { r = await (reconnect ? api.prsReconnect(path) : api.prsConnect(path)); } catch (e) { r = { error: e.message }; }
+  busy(false);
+  if (r.ok) {
+    await modal({ title: '共享打印机已连接', ok: '', cancel: '好的', body: `<div class="kv"><span>打印机</span><b>${esc(r.name)}</b></div><div class="pr-note">现在可以在任意程序的打印对话框中选择这台打印机。</div>` });
+    if (shLast) shCheck();
+    return;
+  }
+  if (r.error == null) return;
+  const known = r.code && shMeta && shMeta.errors.some((e) => e.code === r.code);
+  const fix = await modal({ title: '连接共享打印机失败', okClass: 'primary', ok: '检测并修复', cancel: '关闭',
+    body: `<div class="kv"><span>打印机</span><b>${esc(path)}</b>${r.code ? `<span>错误代码</span><b>${esc(r.code)}</b>` : ''}</div>
+      ${r.why ? `<div class="pr-note">${esc(r.why)}</div>` : ''}<div class="log" style="padding:0">${esc(r.error)}</div>` });
+  if (!fix) return;
+  closeModal();
+  if (!reconnect || !$('#shTarget').value.trim()) $('#shTarget').value = path;
+  $('#btnShConnect').hidden = !shHasShare($('#shTarget').value);
+  $('#shCode').value = known ? r.code : '';
+  shCheck();
+}
+
 // ================= 检查更新 =================
 let updateInfo = null;
 

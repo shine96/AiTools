@@ -285,3 +285,24 @@ body.overlay-titlebar .upd-pill { right: 150px; } /* 让出 Windows 右上角的
 .kv b.ok { color: var(--ok); } .kv b.warn { color: var(--warn); } .kv b.err { color: var(--danger); }
 .pr-pick { width: 100%; margin-top: 6px; }
 .pr-note { color: var(--dim); font-size: 12px; line-height: 1.7; margin: 6px 0 12px; }
+
+/* 打印机：网络打印机 / 共享打印机修复 */
+.pr-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.pr-view[hidden] { display: none; }
+.pr-f input.sh-target { width: 300px; font-variant-numeric: normal; }
+.sh-sum { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; font-size: 13px; color: var(--dim); }
+.sh-sum b { color: var(--text); font-size: 15px; }
+.sh-sum b.bad { color: var(--warn); }
+.sh-sec { margin: 16px 0 8px; font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 10px; }
+.sh-sec .btn { margin-left: auto; }
+.sh-box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sh-row { display: grid; grid-template-columns: 20px 1fr auto; gap: 10px; align-items: start; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.sh-row:first-child { border-top: 0; }
+.sh-row .d { color: var(--dim); font-size: 12px; margin-top: 3px; line-height: 1.55; user-select: text; }
+.sh-row .act { display: flex; gap: 6px; }
+.sh-dot { width: 9px; height: 9px; border-radius: 50%; margin: 5px auto 0; background: var(--dim); }
+.sh-dot.ok { background: var(--ok); } .sh-dot.warn { background: var(--warn); } .sh-dot.fail { background: var(--danger); } .sh-dot.info { background: var(--accent2); }
+label.sh-row { cursor: pointer; }
+label.sh-row input { margin-top: 2px; }
+.sh-row .risk { color: var(--warn); font-size: 12px; margin-top: 3px; line-height: 1.55; }
+.sh-row .n { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

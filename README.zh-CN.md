@@ -11,7 +11,7 @@ macOS · Windows · Linux
 [English](README.md) · **简体中文** · [日本語](README.ja.md)
 
 [![Release](https://img.shields.io/github/v/release/shine96/AiTools?label=下载)](https://github.com/shine96/AiTools/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 </div>
 
@@ -264,4 +264,4 @@ AiTools 会在 Windows 任务栏右下角的通知区域（可能在 ^ 里）、
 
 ## 开源协议
 
-[MIT](LICENSE) © 2026 shine96
+[Apache License 2.0](LICENSE) © 2026 shine96

@@ -10,7 +10,7 @@
     "dist:mac": "electron-builder --mac --x64 --arm64 --publish never",
     "dist:win": "electron-builder --win --ia32 --x64 --arm64 --publish never"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "build": {
     "appId": "com.local.aicleaner",
     "productName": "AiTools",

@@ -188,6 +188,13 @@ ipcMain.handle('prs:repair', async (_e, ids) => { try { return await prShare.rep
 ipcMain.handle('prs:connect', async (_e, target) => { try { return await prShare.connect(target); } catch (e) { return { error: e.message }; } });
 ipcMain.handle('prs:reconnect', async (_e, name) => { try { return await prShare.reconnect(name); } catch (e) { return { error: e.message }; } });
 ipcMain.handle('prs:openHost', (_e, target) => prShare.openHost(target));
+// 系统修复（Windows）
+const sysfix = require('./src/sysfix');
+ipcMain.handle('fix:meta', () => ({ issues: sysfix.ISSUES, supported: sysfix.supported() }));
+ipcMain.handle('fix:diagnose', async (_e, opts) => { try { return await sysfix.diagnose(opts); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('fix:repair', async (_e, ids) => {
+  try { return await sysfix.repair(Array.isArray(ids) ? ids : [], (p) => send('progress', { scope: 'sysfix', ...p })); } catch (e) { return { error: e.message, done: [], failed: {} }; }
+});
 
 // ---- 应用内更新（见 src/updater.js） ----
 const updater = require('./src/updater');

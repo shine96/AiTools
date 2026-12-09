@@ -71,6 +71,7 @@ $$('.nav').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.tab === 'mem') memEnter();
   if (b.dataset.tab === 'hw' && !hwCats) scanHardware();
   if (b.dataset.tab === 'pr') prEnter();
+  if (b.dataset.tab === 'fix') fixEnter();
 }));
 
 let ENV = { platform: 'darwin' };
@@ -95,6 +96,9 @@ api.onProgress((p) => {
   if ($('#busy').hidden) return;
   if (p.scope === 'junk' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: p.total - p.done <= 6 ? 99 : (100 * (p.done + 1)) / p.total, text: `正在扫描 AI 工具目录 ${p.done}/${p.total}`, current: p.current });
   else if (p.scope === 'hw' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: (100 * Math.min(p.total, p.done + 1)) / p.total, text: `正在读取硬件信息 ${p.done}/${p.total}` });
+  else if (p.scope === 'sysfix') $('#busyText').textContent = p.phase === 'admin'
+    ? '正在以管理员身份修复…' + (p.slow ? '（包含系统文件修复，可能需要 10–40 分钟，请不要关机）' : '')
+    : '正在修复应用商店和当前用户的设置…';
   else if (p.scope === 'driver') busyProgress({ pct: p.total ? (100 * p.received) / p.total : 0, next: p.total ? Math.min(100, (100 * p.received) / p.total + 2) : 50,
     text: `正在从驱动天空下载驱动 ${fmt(p.received)}${p.total ? ' / ' + fmt(p.total) : ''}` });
   else if (p.pct != null) busyProgress(p);
@@ -1043,6 +1047,90 @@ async function shConnect(path, reconnect = false) {
   $('#btnShConnect').hidden = !shHasShare($('#shTarget').value);
   $('#shCode').value = known ? r.code : '';
   shCheck();
+}
+
+// ================= 系统修复（Windows） =================
+let fixMeta = null, fixLast = null;
+async function fixEnter() {
+  if (fixMeta) return;
+  fixMeta = await api.fixMeta();
+  $('#fixIssue').innerHTML += fixMeta.issues.map((x) => `<option value="${esc(x.id)}">${esc(x.title)}</option>`).join('');
+  if (!fixMeta.supported) {
+    $('#fixIssue').disabled = true; $('#btnFixCheck').disabled = true;
+    $('#fixEmpty').lastElementChild.textContent = '系统修复用于 Windows，只能在 Windows 上使用';
+  }
+}
+$('#btnFixCheck').onclick = () => fixCheck();
+
+async function fixCheck() {
+  busy(true, '正在检测系统…');
+  let r;
+  try { r = await api.fixDiagnose($('#fixIssue').value); } catch (e) { r = { error: e.message }; }
+  busy(false);
+  if (r.unsupported) { toast('系统修复只能在 Windows 上使用'); return; }
+  if (r.error) { toast(r.error, 5000); return; }
+  fixLast = r; fixRender();
+}
+
+function fixRender() {
+  const r = fixLast;
+  const fixRow = (f) => `
+    <label class="sh-row"><input type="checkbox" data-fix="${esc(f.id)}" ${f.recommended ? 'checked' : ''}>
+      <div><div class="n">${esc(f.title)}${f.admin ? '<span class="badge sys">需要管理员</span>' : ''}${f.slow ? '<span class="badge sys">耗时较长</span>' : ''}${f.reboot ? '<span class="badge sys">重启后生效</span>' : ''}${f.risk ? '<span class="badge caution">请注意</span>' : ''}</div>
+        <div class="d">${esc(f.desc)}</div>${f.risk ? `<div class="risk">${esc(f.risk)}</div>` : ''}</div><span></span>
+    </label>`;
+  const rec = r.fixes.filter((f) => f.recommended), other = r.fixes.filter((f) => !f.recommended);
+  $('#fixEmpty').hidden = true;
+  $('#fixResult').hidden = false;
+  $('#fixResult').innerHTML = `
+    <div class="sh-sum">${r.problems ? `<b class="bad">发现 ${r.problems} 个问题</b>` : '<b>没有发现问题</b>'}<span>${esc(r.os)}</span></div>
+    <div class="sh-box">${r.checks.map((c) => `
+      <div class="sh-row"><span class="sh-dot ${c.status}"></span>
+        <div><div>${esc(c.title)}</div>${c.detail ? `<div class="d" style="white-space:pre-line">${esc(c.detail)}</div>` : ''}</div><span></span>
+      </div>`).join('')}</div>
+    <div class="sh-sec">${rec.length ? '建议的修复' : '可以尝试的修复'}<button id="btnFixRun" class="btn primary sm">修复所选</button></div>
+    <div class="sh-box">${(rec.length ? rec : other).map(fixRow).join('')}</div>
+    ${rec.length && other.length ? `<div class="sh-sec">其他可选修复</div><div class="sh-box">${other.map(fixRow).join('')}</div>` : ''}`;
+  fixCount();
+}
+function fixCount() {
+  const n = $$('#fixResult [data-fix]:checked').length;
+  const b = $('#btnFixRun'); if (!b) return;
+  b.textContent = n ? `修复所选（${n}）` : '修复所选'; b.disabled = !n;
+}
+$('#fixResult').addEventListener('change', (e) => { if (e.target.matches('[data-fix]')) fixCount(); });
+$('#fixResult').addEventListener('click', (e) => { if (e.target.id === 'btnFixRun') fixRepair(); });
+
+async function fixRepair() {
+  const ids = $$('#fixResult [data-fix]:checked').map((x) => x.dataset.fix);
+  const fixes = fixLast.fixes.filter((f) => ids.includes(f.id));
+  if (!fixes.length) return;
+  const risky = fixes.filter((f) => f.risk), slow = fixes.filter((f) => f.slow);
+  const ok = await modal({ title: `执行 ${fixes.length} 项修复`, okClass: 'primary', ok: '开始修复',
+    body: `<div class="pr-note">${fixes.map((f) => '· ' + esc(f.title)).join('<br>')}</div>
+      ${risky.length ? `<div class="pr-note" style="color:var(--warn)">${risky.map((f) => `「${esc(f.title)}」${esc(f.risk)}`).join('<br>')}</div>` : ''}
+      ${slow.length ? `<div class="pr-note">${slow.map((f) => esc(f.title)).join('、')}需要较长时间，期间请不要关机。</div>` : ''}
+      ${fixes.some((f) => f.admin) ? '<div class="pr-note">需要管理员权限，接下来会弹出「用户账户控制」窗口，请点「是」。</div>' : ''}` });
+  if (!ok) return;
+  closeModal();
+  busy(true, '正在修复…');
+  let r;
+  try { r = await api.fixRepair(ids); } catch (e) { r = { error: e.message, done: [], failed: {} }; }
+  busy(false);
+  const title = (id) => (fixLast.fixes.find((f) => f.id === id) || { title: id }).title;
+  const done = r.done || [], failed = Object.entries(r.failed || {});
+  const skipped = r.canceled ? fixes.filter((f) => f.admin && !done.includes(f.id)).map((f) => f.title) : [];
+  const reboot = fixes.some((f) => f.reboot && done.includes(f.id)) || done.includes('dism') || done.includes('sfc');
+  await modal({ title: r.error ? '修复失败' : failed.length || skipped.length ? '部分修复没有完成' : '修复完成', ok: '', cancel: '好的',
+    body: `${done.length ? `<div class="pr-note">已完成：${done.map((id) => esc(title(id))).join('、')}</div>` : ''}
+      ${failed.map(([id, m]) => `<div class="pr-note" style="color:var(--danger)">${esc(title(id))}：${esc(m)}</div>`).join('')}
+      ${skipped.length ? `<div class="pr-note" style="color:var(--warn)">没有获得管理员权限，这些修复没有执行：${skipped.map(esc).join('、')}</div>` : ''}
+      ${r.error ? `<div class="pr-note" style="color:var(--danger)">${esc(r.error)}</div>` : ''}
+      ${done.includes('storeInstall') ? '<div class="pr-note">应用商店正在后台安装，完成后会有系统通知。</div>' : ''}
+      ${done.includes('sfc') ? '<div class="pr-note">系统文件检查的详细结果记录在 C:\\Windows\\Logs\\CBS\\CBS.log。</div>' : ''}
+      ${reboot ? '<div class="pr-note">建议重启电脑，让修复完全生效。</div>' : ''}
+      <div class="pr-note">关闭这个窗口后会重新检测。</div>` });
+  fixCheck();
 }
 
 // ================= 检查更新 =================

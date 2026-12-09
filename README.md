@@ -75,6 +75,12 @@ AiTools finds these files, explains what each one is, and lets you choose what t
 - **Downloads a missing driver from DriverSky** (drvsky.com, a Chinese driver site; Windows drivers only). You choose the driver, and before anything runs you see the file name, size, source, SHA-256 and digital signature. After the installer finishes, AiTools adds the printer with the new driver.
 - **Repairs shared printers on Windows.** For printers shared from another computer (`\\host\printer`), AiTools checks the print spooler, the connection to the host (ports 445 and 135, share access, guest access) and the settings behind common errors such as 0x0000011b, 0x00000709 and 0x00000bcb. It then applies the fixes you tick with one administrator prompt, and can connect or reconnect the printer.
 
+### System repair (Windows)
+
+- **Finds why the Microsoft Store won't open or download**: a damaged Store package, recent crashes, disabling policies, disabled services, a local proxy (Clash, V2Ray and similar) the Store can't use, TLS 1.2 turned off, hosts entries that block Microsoft, or Store servers that can't be reached.
+- **Checks the system**: the clock, updates waiting for a restart, and free space on the system drive.
+- **Fixes what it finds** with the fixes you tick: re-register or reset the Store, restore services, allow the local proxy, sync the clock, reset networking or Windows Update, and repair system files with DISM and SFC. Fixes that need administrator rights ask only once.
+
 ## Download
 
 Get the latest version from the [**Releases page**](https://github.com/shine96/AiTools/releases/latest).
@@ -185,6 +191,13 @@ On macOS, allow AiTools to use the **Local Network** the first time you scan (**
 5. Click **Connect** next to one of the host's printers, or **Reconnect** next to a shared printer that is offline.
 
 If the host asks for a password, click **Open Host** and sign in with an account **on the host**, ticking **Remember my credentials**.
+
+### Repair Windows problems
+
+1. Choose **System Repair** on the left.
+2. Pick the problem you see, for example **Microsoft Store won't open or crashes**, or leave it on the full check. Click **Start Check**.
+3. Recommended fixes are already ticked. Click **Fix Selected** and allow the administrator prompt. DISM and SFC can take 10 to 40 minutes; don't shut down the computer while they run.
+4. AiTools checks again when it is done. Restart the computer if it suggests so.
 
 ### Tray and background running
 

@@ -4,6 +4,15 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.9.0 - 2026-12-09
+
+- New: System Repair (Windows). A new **System Repair** page checks common Windows problems and fixes them. You can first pick the problem you see (Microsoft Store won't open or crashes, Store can't download or update apps, Windows Update fails, no internet, damaged system files) or run a full check.
+  - Microsoft Store: whether it is installed, whether its package or the components it depends on are damaged, recent crashes, and group policies that disable it.
+  - Network: whether the Store can use a system proxy on this computer (Clash, V2Ray and similar), whether TLS 1.2 is on, whether the hosts file blocks Microsoft's servers, and whether the Store's servers can be reached.
+  - System: services the Store and Windows Update need that have been disabled, the system clock, updates waiting for a restart, and free space on the system drive.
+  - Fixes are ticked based on what the check finds: re-register the Store, clear its cache, reinstall it, restore disabled services, remove policies that disable the Store, let the Store use a local proxy, turn on TLS 1.2, remove blocking hosts entries (backed up first), sync the clock, clear the DNS cache, reset Winsock, reset Windows Update components, repair the system image with DISM and check system files with SFC. Fixes that need administrator rights ask only once.
+- The license changed from MIT to the Apache License 2.0.
+
 ## 1.8.0 - 2026-12-08
 
 - New: shared printer repair (Windows). The **Printers** page has a new **Shared Printer Repair** view for printers shared from another computer (`\\host\printer`) that won't connect or show an error:

@@ -175,6 +175,12 @@ function evaluate(d) {
     if (re + we > 0 && !issues.some((i) => /无法纠正/.test(i.title))) add('warn', `出现过无法纠正的读写错误（读 ${num(re)} 次，写 ${num(we)} 次）`, '可能导致文件损坏，请备份重要数据。');
   }
 
+  // ---- 读不到 NVMe 健康日志的原因 ----
+  if (d.nvmeErr && !d.nvmeLog) {
+    const code = String(d.nvmeErr).replace(/^ERR:/, '');
+    const why = { 1: '当前的 NVMe 驱动不支持读取健康信息（常见于 Intel RST / VMD 或厂商自带的驱动）', 50: '当前的 NVMe 驱动不支持读取健康信息（常见于 Intel RST / VMD 或厂商自带的驱动）', 5: '没有权限访问这块硬盘', 2: '找不到这块硬盘', 87: '驱动不接受这个查询' }[code];
+    add('info', '无法读取 NVMe 健康日志', `${why || '错误：' + code}。${rel ? '已改用 Windows 的可靠性数据。' : ''}`);
+  }
   // ---- Windows 报告的状态 ----
   if (d.health === 2 || d.status === 'Pred Fail' || arr(d.op).includes(5)) {
     if (!issues.some((i) => i.level === 'bad')) add('bad', 'Windows 报告这块硬盘不健康', '系统检测到硬盘即将出现故障。请立即备份重要数据并更换硬盘。');
@@ -257,28 +263,32 @@ public static class AiToolsNvme {
   }
 }`;
 
-function deepScript() {
+// nvmeIds：快速检查（CIM 的 BusType = 17）认出的 NVMe 硬盘编号。
+// 不在脚本里用 Get-PhysicalDisk 的 BusType 判断：它返回的是文字 "NVMe"，转成数字会出错。
+// 每一部分单独 try，一部分失败不影响其它部分。
+function deepScript(nvmeIds = []) {
+  const ids = nvmeIds.map(Number).filter((n) => Number.isInteger(n) && n >= 0);
   return String.raw`$out = @{ smart = @(); rel = @(); nvme = @() }
 $hex = { param($b) if ($b) { [BitConverter]::ToString([byte[]]$b) -replace '-', '' } else { '' } }
 $st = @{}; try { Get-CimInstance -Namespace root\wmi -ClassName MSStorageDriver_FailurePredictStatus -ErrorAction Stop | ForEach-Object { $st[[string]$_.InstanceName] = [bool]$_.PredictFailure } } catch {}
 $th = @{}; try { Get-CimInstance -Namespace root\wmi -ClassName MSStorageDriver_FailurePredictThresholds -ErrorAction Stop | ForEach-Object { $th[[string]$_.InstanceName] = & $hex $_.VendorSpecific } } catch {}
 try { Get-CimInstance -Namespace root\wmi -ClassName MSStorageDriver_FailurePredictData -ErrorAction Stop | ForEach-Object {
   $n = [string]$_.InstanceName; $out.smart += @{ inst = $n; data = (& $hex $_.VendorSpecific); thresh = $th[$n]; predict = [bool]$st[$n] } } } catch {}
-foreach ($k in $st.Keys) { if (-not ($out.smart | Where-Object { $_.inst -eq $k })) { $out.smart += @{ inst = $k; data = ''; thresh = ''; predict = [bool]$st[$k] } } }
+try { foreach ($k in @($st.Keys)) { if (-not ($out.smart | Where-Object { $_.inst -eq $k })) { $out.smart += @{ inst = $k; data = ''; thresh = ''; predict = [bool]$st[$k] } } } } catch {}
 $disks = @(); try { $disks = @(Get-PhysicalDisk -ErrorAction Stop) } catch {}
 foreach ($p in $disks) {
   try { $c = $p | Get-StorageReliabilityCounter -ErrorAction Stop
     $out.rel += @{ id = [string]$p.DeviceId; temp = $c.Temperature; tempMax = $c.TemperatureMax; wear = $c.Wear; readErr = $c.ReadErrorsUncorrected; writeErr = $c.WriteErrorsUncorrected
       hours = $c.PowerOnHours; startStop = $c.StartStopCycleCount; loadUnload = $c.LoadUnloadCycleCount } } catch {}
 }
-$nv = @($disks | Where-Object { [int]$_.BusType -eq 17 } | ForEach-Object { [int]$_.DeviceId })
+$nv = @(${ids.join(', ')})
 if ($nv.Count) {
   $cs = @'
 ${NVME_CS}
 '@
   $ok = $true
   try { Add-Type -TypeDefinition $cs -ErrorAction Stop } catch { $ok = $false; $out.nvmeError = $_.Exception.Message }
-  if ($ok) { foreach ($i in $nv) { try { $out.nvme += @{ id = [string]$i; log = [AiToolsNvme]::Health($i) } } catch { $out.nvme += @{ id = [string]$i; log = 'ERR:' + $_.Exception.Message } } } }
+  if ($ok) { foreach ($i in $nv) { try { $out.nvme += @{ id = [string]$i; log = [AiToolsNvme]::Health([int]$i) } } catch { $out.nvme += @{ id = [string]$i; log = 'ERR:' + $_.Exception.Message } } } }
 }
 $out`;
 }
@@ -370,7 +380,8 @@ async function deepCheck() {
   if (platform !== 'win32') return { unsupported: true };
   const facts = lastFacts || await collectWin();
   if (facts.error) return { error: facts.error };
-  const r = await psElevated(deepScript(), 180000);
+  const nvmeIds = arr(facts.pd).filter((p) => Number(p.bus) === 17).map((p) => Number(p.id));
+  const r = await psElevated(deepScript(nvmeIds), 180000);
   if (r.canceled) return { canceled: true };
   if (r.error) return { error: r.error };
   lastFacts = facts; lastDeep = r;

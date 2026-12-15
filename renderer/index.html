@@ -191,19 +191,40 @@
       <header class="top">
         <div>
           <h1>硬件信息</h1>
-          <p class="sub">这台电脑的处理器、内存、硬盘、显卡、显示器、网卡等硬件的具体型号和参数</p>
+          <p class="sub">这台电脑的处理器、内存、硬盘、显卡、显示器、网卡等硬件的具体型号和参数，以及硬盘的健康状况</p>
         </div>
-        <div class="actions">
+        <div class="actions" id="hwActions">
           <button id="btnHwCopy" class="btn ghost" disabled><svg class="i"><use href="#i-copy"/></svg> 复制全部</button>
           <button id="btnHwScan" class="btn primary">重新扫描</button>
         </div>
       </header>
-      <div id="hwSummary" class="hw-summary" hidden></div>
-      <div id="hwEmpty" class="empty">
-        <div class="big"><svg class="i"><use href="#i-chip"/></svg></div>
-        <div>点击「重新扫描」读取硬件信息</div>
+      <div class="filters">
+        <div class="chips" id="hwMode">
+          <button class="chip active" data-m="info">硬件概览</button>
+          <button class="chip" data-m="disk">硬盘健康</button>
+        </div>
       </div>
-      <div id="hwList" class="list hw-list"></div>
+      <div id="hwInfo" class="pr-view">
+        <div id="hwSummary" class="hw-summary" hidden></div>
+        <div id="hwEmpty" class="empty">
+          <div class="big"><svg class="i"><use href="#i-chip"/></svg></div>
+          <div>点击「重新扫描」读取硬件信息</div>
+        </div>
+        <div id="hwList" class="list hw-list"></div>
+      </div>
+      <div id="hwDisk" class="pr-view" hidden>
+        <div class="pr-form">
+          <button id="btnDiskCheck" class="btn primary">开始检查</button>
+          <button id="btnDiskDeep" class="btn" hidden>读取 S.M.A.R.T. 详细数据</button>
+          <button id="btnDiskCopy" class="btn ghost" hidden><svg class="i"><use href="#i-copy"/></svg> 复制结果</button>
+        </div>
+        <div class="pr-range">区分 NVMe 固态硬盘、SATA 固态硬盘和机械硬盘，检查剩余寿命、坏道、温度和错误记录</div>
+        <div id="diskEmpty" class="empty">
+          <div class="big"><svg class="i"><use href="#i-disk"/></svg></div>
+          <div>点击「开始检查」查看硬盘健康状况</div>
+        </div>
+        <div id="diskResult" class="list sh-result" hidden></div>
+      </div>
     </section>
 
     <!-- ============ 打印机 ============ -->

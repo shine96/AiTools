@@ -701,6 +701,77 @@ $('#hwSummary').addEventListener('click', (e) => {
 $('#btnHwScan').onclick = scanHardware;
 $('#btnHwCopy').onclick = async () => { if (await api.copyHardware()) toast('已复制硬件信息，可以直接粘贴'); };
 
+// ---------------- 硬盘健康 ----------------
+let diskLast = null;
+$('#hwMode').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  $$('#hwMode .chip').forEach((c) => c.classList.toggle('active', c === b));
+  const disk = b.dataset.m === 'disk';
+  $('#hwInfo').hidden = disk; $('#hwDisk').hidden = !disk; $('#hwActions').hidden = disk;
+});
+$('#btnDiskCheck').onclick = () => diskCheck();
+$('#btnDiskDeep').onclick = () => diskDeep();
+$('#btnDiskCopy').onclick = async () => { if (diskLast && await api.diskCopy(diskLast)) toast('已复制硬盘健康检查结果'); };
+
+async function diskCheck() {
+  busy(true, '正在读取硬盘信息…');
+  let r;
+  try { r = await api.diskCheck(); } catch (e) { r = { error: e.message }; }
+  busy(false);
+  if (r.unsupported) { toast('硬盘健康检查目前支持 Windows 和 macOS'); return; }
+  if (r.error) { toast(r.error, 5000); return; }
+  diskLast = r; diskRender();
+}
+
+async function diskDeep() {
+  const ok = await modal({ title: '读取 S.M.A.R.T. 详细数据', okClass: 'primary', ok: '继续',
+    body: `<div class="pr-note">读取硬盘的剩余寿命、坏道、温度、通电时间等详细数据需要管理员权限。接下来会弹出「用户账户控制」窗口，请点「是」。</div>
+      <div class="pr-note">只读取数据，不会对硬盘做任何修改。</div>` });
+  if (!ok) return;
+  closeModal();
+  busy(true, '正在读取 S.M.A.R.T. 数据…');
+  let r;
+  try { r = await api.diskDeep(); } catch (e) { r = { error: e.message }; }
+  busy(false);
+  if (r.canceled) { toast('已取消'); return; }
+  if (r.error) { await modal({ title: '读取失败', ok: '', cancel: '关闭', body: `<div class="pr-note">${esc(r.error)}</div>` }); return; }
+  diskLast = r; diskRender();
+}
+
+const DK_ST = { good: '良好', warn: '注意', bad: '危险', unknown: '未知' };
+function diskRender() {
+  const r = diskLast;
+  $('#diskEmpty').hidden = true;
+  $('#diskResult').hidden = false;
+  $('#btnDiskDeep').hidden = !r.deepAvailable;
+  $('#btnDiskDeep').textContent = r.deepDone ? '重新读取详细数据' : '读取 S.M.A.R.T. 详细数据';
+  $('#btnDiskCopy').hidden = false;
+  const sum = r.bad ? `<b class="bad">${r.bad} 块硬盘有危险</b>` : r.warn ? `<b class="bad">${r.warn} 块硬盘需要注意</b>` : `<b>硬盘状态良好</b>`;
+  const parts = [`共 ${r.disks.length} 块硬盘`, r.good && `${r.good} 块良好`, r.warn && r.bad && `${r.warn} 块需要注意`, r.unknown && `${r.unknown} 块无法判断`].filter(Boolean).join('，');
+  const lifeLevel = (n) => (n <= 10 ? 'bad' : n <= 30 ? 'warn' : '');
+  const card = (d) => `
+    <div class="dh-card ${d.status}">
+      <div class="dh-head">${icon('disk')}<b>${esc(d.name)}</b><span class="dh-kind ${d.kind}">${esc(d.kindLabel)}</span>
+        <span class="meta">${esc([d.size, d.letters].filter(Boolean).join(' · '))}</span><span class="dh-st ${d.status}">${DK_ST[d.status]}</span></div>
+      ${d.life != null ? `<div class="dh-life">剩余寿命 <div class="dh-bar"><i class="${lifeLevel(d.life)}" style="width:${Math.max(2, d.life)}%"></i></div><b>${d.life}%</b></div>` : ''}
+      ${d.metrics.length || d.fw ? `<div class="hw-props">${[['接口', d.bus], ...d.metrics.filter(([k]) => k !== '剩余寿命' || d.life == null), ['固件版本', d.fw], ['序列号', d.serial]].filter(([, v]) => v).map(([k, v]) => `<div><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}</div>` : ''}
+      ${d.issues.length ? `<div class="dh-issues">${d.issues.map((i) => `
+        <div class="sh-row"><span class="sh-dot ${i.level === 'bad' ? 'fail' : i.level}"></span><div><div>${esc(i.title)}</div>${i.detail ? `<div class="d">${esc(i.detail)}</div>` : ''}</div><span></span></div>`).join('')}</div>`
+        : d.detailed ? `<div class="dh-issues"><div class="sh-row"><span class="sh-dot ok"></span><div><div>没有发现问题</div></div><span></span></div></div>` : ''}
+      ${!d.detailed && !d.issues.length ? `<div class="dh-issues"><div class="sh-row"><span class="sh-dot info"></span><div><div>${d.note ? esc(d.note) : r.deepAvailable ? '读取 S.M.A.R.T. 详细数据后可以看到剩余寿命、坏道和温度' : '无法读取这块硬盘的健康数据'}</div></div><span></span></div></div>` : ''}
+      ${d.smart.length ? `<details class="dh-smart"><summary>S.M.A.R.T. 详细数据（${d.smart.length} 项）</summary>
+        <table><tr><th>ID</th><th>项目</th><th>当前值</th><th>最差值</th><th>阈值</th><th>原始值</th></tr>
+        ${d.smart.map((a) => `<tr class="${a.failing ? 'fail' : ''}"><td>${a.id.toString(16).toUpperCase().padStart(2, '0')}</td><td>${esc(a.name)}</td><td>${a.value}</td><td>${a.worst}</td><td>${a.thresh ?? ''}</td><td>${a.raw.toLocaleString('en-US')}</td></tr>`).join('')}</table></details>` : ''}
+    </div>`;
+  const tip = r.deepAvailable && !r.deepDone
+    ? `<div class="sh-box" style="margin-bottom:12px"><div class="sh-row"><span class="sh-dot info"></span><div><div>当前只显示了 Windows 报告的基本状态</div>
+        <div class="d">点「读取 S.M.A.R.T. 详细数据」可以查看固态硬盘的剩余寿命、机械硬盘的坏道、温度和通电时间（需要管理员权限，只读取不修改）。</div></div><span></span></div></div>`
+    : r.macNote ? `<div class="sh-box" style="margin-bottom:12px"><div class="sh-row"><span class="sh-dot info"></span><div><div>macOS 只提供 S.M.A.R.T. 总体状态</div>
+        <div class="d">剩余寿命、温度等详细数据需要安装 smartmontools 等第三方工具查看。</div></div><span></span></div></div>` : '';
+  const nvErr = r.nvmeError ? `<div class="pr-note" style="margin-bottom:10px">读取 NVMe 健康日志失败，已改用 Windows 的可靠性数据：${esc(r.nvmeError)}</div>` : '';
+  $('#diskResult').innerHTML = `<div class="sh-sum">${sum}<span>${esc(parts)}</span></div>${tip}${nvErr}${r.disks.map(card).join('')}`;
+}
+
 // ================= 打印机 =================
 let prIfaces = null, prPrinters = [], prScanned = false, prLastPage = null;
 const isIpv4 = (s) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split('.').every((x) => +x <= 255);

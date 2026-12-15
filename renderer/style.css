@@ -311,3 +311,28 @@ label.sh-row input { margin-top: 2px; }
 .bsod-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--accent2); }
 .bsod-drv { margin-top: 5px; font-size: 12.5px; color: var(--warn); }
 .bsod-adv ul { margin: 6px 0 0; padding-left: 18px; color: var(--dim); font-size: 12.5px; line-height: 1.7; }
+
+/* 硬盘健康 */
+.dh-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+.dh-card.bad { border-color: rgba(239,91,91,.55); } .dh-card.warn { border-color: rgba(240,167,66,.45); }
+.dh-head { display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: var(--panel2); flex-wrap: wrap; }
+.dh-head > .i { width: 20px; height: 20px; color: var(--accent2); flex: none; }
+.dh-head b { font-weight: 600; }
+.dh-head .meta { color: var(--dim); font-size: 12px; }
+.dh-kind { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: rgba(124,108,255,.16); color: var(--accent2); white-space: nowrap; }
+.dh-kind.hdd { background: rgba(240,167,66,.14); color: var(--warn); } .dh-kind.sata { background: rgba(62,207,142,.13); color: var(--ok); }
+.dh-st { margin-left: auto; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.dh-st.good { background: rgba(62,207,142,.15); color: var(--ok); } .dh-st.warn { background: rgba(240,167,66,.16); color: var(--warn); }
+.dh-st.bad { background: rgba(239,91,91,.16); color: var(--danger); } .dh-st.unknown { background: rgba(255,255,255,.06); color: var(--dim); }
+.dh-life { display: flex; align-items: center; gap: 12px; padding: 12px 14px 2px; font-size: 12.5px; color: var(--dim); }
+.dh-bar { flex: 1; height: 8px; border-radius: 99px; background: rgba(255,255,255,.07); overflow: hidden; max-width: 420px; }
+.dh-bar i { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+.dh-bar i.warn { background: var(--warn); } .dh-bar i.bad { background: var(--danger); }
+.dh-life b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+.dh-issues { border-top: 1px solid var(--line); }
+.dh-smart { padding: 4px 14px 12px; }
+.dh-smart summary { cursor: pointer; color: var(--accent2); font-size: 12.5px; padding: 6px 0; }
+.dh-smart table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; user-select: text; }
+.dh-smart th { text-align: left; color: var(--dim); font-weight: 400; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.dh-smart td { padding: 4px 8px; border-bottom: 1px dashed rgba(255,255,255,.04); }
+.dh-smart tr.fail td { color: var(--danger); }

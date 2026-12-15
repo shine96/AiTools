@@ -195,6 +195,12 @@ ipcMain.handle('fix:diagnose', async (_e, opts) => { try { return await sysfix.d
 ipcMain.handle('fix:repair', async (_e, ids) => {
   try { return await sysfix.repair(Array.isArray(ids) ? ids : [], (p) => send('progress', { scope: 'sysfix', ...p })); } catch (e) { return { error: e.message, done: [], failed: {} }; }
 });
+// 硬盘健康检查
+const diskhealth = require('./src/diskhealth');
+ipcMain.handle('disk:check', async () => { try { return await diskhealth.check(); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('disk:deep', async () => { try { return await diskhealth.deepCheck(); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('disk:copy', (_e, res) => { try { clipboard.writeText(diskhealth.toText(res)); return true; } catch { return false; } });
+
 // 蓝屏诊断（Windows）
 const bsod = require('./src/bsod');
 ipcMain.handle('bsod:diagnose', async () => { try { return await bsod.diagnose(); } catch (e) { return { error: e.message }; } });

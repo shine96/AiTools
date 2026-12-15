@@ -4,6 +4,16 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.10.0 - 2026-12-15
+
+- New: blue screen diagnosis (Windows). **System Repair** has a new **Blue Screen** view that finds out why the computer shows a blue screen, restarts by itself or freezes:
+  - It lists every blue screen in the last 60 days with the time, stop code and name (for example `0x00000116 VIDEO_TDR_FAILURE`), a plain explanation of the cause and the dump file. About 50 common stop codes are explained.
+  - It also checks restarts without a stop code (freezes or power loss), hardware errors (WHEA), disk and file system errors, the Windows Memory Diagnostic result, drivers installed before the first blue screen, and whether crash dumps are turned off.
+  - From all of this it names the most likely causes (graphics driver, other drivers, memory, disk, system files, hardware, sleep and power) with concrete advice.
+  - With WinDbg installed, **Deep Analysis** examines the latest five dump files and names the driver behind each crash, for example `nvlddmkm.sys (NVIDIA graphics driver)`. Without it, one click opens WinDbg in the Microsoft Store.
+  - As recommended, it can turn on crash dumps, check the disk (chkdsk), repair system files (DISM, SFC) and test memory (Windows Memory Diagnostic).
+  - **Export Blue Screen Files** copies the dump files and the diagnosis to the desktop, ready to send to someone who can help.
+
 ## 1.9.0 - 2026-12-09
 
 - New: System Repair (Windows). A new **System Repair** page checks common Windows problems and fixes them. You can first pick the problem you see (Microsoft Store won't open or crashes, Store can't download or update apps, Windows Update fails, no internet, damaged system files) or run a full check.

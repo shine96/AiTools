@@ -80,6 +80,7 @@ AiTools finds these files, explains what each one is, and lets you choose what t
 - **Finds why the Microsoft Store won't open or download**: a damaged Store package, recent crashes, disabling policies, disabled services, a local proxy (Clash, V2Ray and similar) the Store can't use, TLS 1.2 turned off, hosts entries that block Microsoft, or Store servers that can't be reached.
 - **Checks the system**: the clock, updates waiting for a restart, and free space on the system drive.
 - **Fixes what it finds** with the fixes you tick: re-register or reset the Store, restore services, allow the local proxy, sync the clock, reset networking or Windows Update, and repair system files with DISM and SFC. Fixes that need administrator rights ask only once.
+- **Diagnoses blue screens**: lists every blue screen of the last 60 days with its stop code explained, checks hardware, disk and memory errors and recently installed drivers, and names the most likely cause with advice. With WinDbg installed it finds the driver behind each crash. The dump files and the diagnosis can be exported to the desktop.
 
 ## Download
 
@@ -199,6 +200,14 @@ If the host asks for a password, click **Open Host** and sign in with an account
 3. Recommended fixes are already ticked. Click **Fix Selected** and allow the administrator prompt. DISM and SFC can take 10 to 40 minutes; don't shut down the computer while they run.
 4. AiTools checks again when it is done. Restart the computer if it suggests so.
 
+### Diagnose blue screens
+
+1. Choose **System Repair** on the left, then **Blue Screen** at the top. Click **Start Diagnosis**.
+2. Each blue screen of the last 60 days is listed with its stop code and what it usually means. Below are other findings and the most likely causes, with advice.
+3. To find the driver behind each crash, click **Deep Analysis** and allow the administrator prompt. It needs WinDbg; if it isn't installed, the button opens it in the Microsoft Store. The first analysis downloads symbol files from Microsoft and can take a few minutes.
+4. Tick the recommended checks (crash dumps, chkdsk, DISM, SFC, memory test) and click **Run Selected**.
+5. To get help from someone else, click **Export Blue Screen Files**. A folder with the dump files and the diagnosis opens on the desktop.
+
 ### Tray and background running
 
 AiTools shows an icon in the Windows notification area (it may be under the ^ arrow), the macOS menu bar or the Linux system tray.
@@ -225,7 +234,7 @@ You can find every version's changes in the [changelog](CHANGELOG.en.md).
 - Everything goes to the Trash or Recycle Bin unless you tick **Delete permanently**.
 - The app only deletes paths from its own latest scan. It refuses your home folder, system folders and other top-level paths.
 - Files you can't rebuild, such as session history, are marked **Caution** and are never ticked for you.
-- The app collects no data. It contacts GitHub to check for a new version, and DriverSky only when you ask it to find a printer driver (it sends the printer model). Printer scans stay on your local network. Nothing about you or your files is sent.
+- The app collects no data. It contacts GitHub (or the update mirror you choose) to check for a new version, DriverSky only when you ask it to find a printer driver (it sends the printer model), Microsoft's servers when System Repair checks whether the Microsoft Store can connect, and Microsoft's symbol server when WinDbg runs a deep blue screen analysis. Printer scans stay on your local network. Nothing about you or your files is sent.
 
 ## Feedback
 

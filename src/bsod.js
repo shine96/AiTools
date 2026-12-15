@@ -120,7 +120,7 @@ function driverInfo(name) {
 async function collect() {
   const r = await ps(String.raw`
 function Ev($f, $max) { try { @(Get-WinEvent -FilterHashtable $f -MaxEvents $max -ErrorAction Stop) } catch { @() } }
-function Data($e) { $h = @{}; try { foreach ($d in ([xml]$e.ToXml()).Event.EventData.Data) { $h[[string]$d.Name] = [string]$d.'#text' } } catch {}; $h }
+function EvData($e) { $h = @{}; try { foreach ($d in ([xml]$e.ToXml()).Event.EventData.Data) { $h[[string]$d.Name] = [string]$d.'#text' } } catch {}; $h }
 $r = @{}
 $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
 $r.build = [int]$os.CurrentBuildNumber; $r.osName = [string]$os.ProductName; $r.displayVersion = [string]$os.DisplayVersion
@@ -128,7 +128,7 @@ $since = (Get-Date).AddDays(-60)
 $r.bugchecks = @(Ev @{ LogName = 'System'; Id = 1001; StartTime = $since } 100 | Where-Object { $_.ProviderName -match 'SystemErrorReporting|BugCheck' } | ForEach-Object {
   @{ time = $_.TimeCreated.ToString('o'); text = [string]$_.Properties[0].Value; dump = [string]$_.Properties[1].Value } })
 $r.power41 = @(Ev @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $since } 200 | ForEach-Object {
-  $d = Data $_; @{ time = $_.TimeCreated.ToString('o'); code = [string]$d['BugcheckCode']; p1 = [string]$d['BugcheckParameter1']; p2 = [string]$d['BugcheckParameter2']; p3 = [string]$d['BugcheckParameter3']; p4 = [string]$d['BugcheckParameter4']; sleep = [string]$d['SleepInProgress'] } })
+  $d = EvData $_; @{ time = $_.TimeCreated.ToString('o'); code = [string]$d['BugcheckCode']; p1 = [string]$d['BugcheckParameter1']; p2 = [string]$d['BugcheckParameter2']; p3 = [string]$d['BugcheckParameter3']; p4 = [string]$d['BugcheckParameter4']; sleep = [string]$d['SleepInProgress'] } })
 $r.whea = @(Ev @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; StartTime = $since } 500 | ForEach-Object { @{ id = $_.Id; level = [int]$_.Level; time = $_.TimeCreated.ToString('o') } })
 $r.diskEvents = @(Ev @{ LogName = 'System'; Level = 1, 2, 3; StartTime = $since } 3000 | Where-Object {
   ($_.ProviderName -eq 'disk' -and $_.Id -in 7, 11, 51, 153) -or ($_.ProviderName -eq 'Ntfs' -and $_.Id -in 55, 98) -or ($_.ProviderName -match '^(storahci|stornvme|iaStor\w*|nvme\w*)$' -and $_.Id -eq 129) } | ForEach-Object { @{ provider = $_.ProviderName; id = $_.Id; time = $_.TimeCreated.ToString('o') } })

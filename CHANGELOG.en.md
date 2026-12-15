@@ -4,6 +4,16 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.11.0 - 2026-12-15
+
+- New: disk health check. **Hardware Info** has a new **Disk Health** view that tells NVMe SSDs, SATA SSDs and hard drives apart and judges each by its own data:
+  - NVMe SSD: reads the drive's NVMe health log for remaining life, available spare, critical warnings (such as read-only mode or degraded reliability), data integrity errors, temperature, total data written and read, and unexpected shutdowns.
+  - SATA SSD: reads S.M.A.R.T. for remaining life (wear indicator), bad blocks, uncorrectable errors, temperature and power-on hours.
+  - Hard drive: reads S.M.A.R.T. for bad sectors (reallocated, pending, uncorrectable), values below the maker's threshold, spin-up retries, cable errors, temperature and age.
+  - Each drive shows a Good, Caution, Danger or Unknown status and, for SSDs, the remaining life. Problems come with an explanation and advice. The full S.M.A.R.T. table can be expanded, and the results can be copied in one click.
+  - Windows: the quick check needs no administrator rights. Reading the S.M.A.R.T. details asks once and only reads. When the NVMe health log can't be read (for example in Intel RST mode), Windows' reliability data is used instead.
+  - macOS: shows the drive type, protocol and overall S.M.A.R.T. status.
+
 ## 1.10.1 - 2026-12-15
 
 - Fixed: on Windows, **Blue Screen** diagnosis showed an error and couldn't run after clicking **Start Diagnosis**.

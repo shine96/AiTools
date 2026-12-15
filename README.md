@@ -66,6 +66,7 @@ AiTools finds these files, explains what each one is, and lets you choose what t
   - Graphics: model, video memory and driver version. Displays: model, size, resolution, refresh rate and connection.
   - Network: chip model, speed and MAC address for Wi-Fi, Ethernet and Bluetooth. Also battery health and audio devices.
 - **Copy everything in one click**, ready to send to someone or paste into an issue.
+- **Checks drive health**, telling NVMe SSDs, SATA SSDs and hard drives apart: remaining life and critical warnings from the NVMe health log, wear and bad blocks on SATA SSDs, bad sectors and age on hard drives, plus temperature and error records. Each drive gets a Good, Caution or Danger status with advice. On Windows, reading the S.M.A.R.T. details asks for administrator rights once and only reads; macOS shows the overall S.M.A.R.T. status.
 
 ### Printers
 
@@ -173,6 +174,13 @@ The system rebuilds its cache as needed, so freed cache fills up again over time
 1. Choose **Hardware Info** on the left. The first visit reads the hardware automatically; results appear after a few seconds.
 2. The overview at the top summarizes the main parts. Click one to jump to its details.
 3. Click **Copy All** to copy everything as text. Click **Rescan** after changing hardware.
+
+### Check drive health
+
+1. Choose **Hardware Info** on the left, then **Disk Health** at the top. Click **Start Check**.
+2. Each drive is listed with its type (NVMe SSD, SATA SSD or hard drive) and status. On Windows this first check uses what Windows reports.
+3. On Windows, click **Read S.M.A.R.T. Details** and allow the administrator prompt to see remaining life, bad sectors, temperature and power-on hours. Nothing on the drive is changed.
+4. Expand **S.M.A.R.T. details** under a drive to see every attribute. Click **Copy Results** to copy everything as text.
 
 ### Add a network printer
 

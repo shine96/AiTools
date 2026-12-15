@@ -195,6 +195,18 @@ ipcMain.handle('fix:diagnose', async (_e, opts) => { try { return await sysfix.d
 ipcMain.handle('fix:repair', async (_e, ids) => {
   try { return await sysfix.repair(Array.isArray(ids) ? ids : [], (p) => send('progress', { scope: 'sysfix', ...p })); } catch (e) { return { error: e.message, done: [], failed: {} }; }
 });
+// 蓝屏诊断（Windows）
+const bsod = require('./src/bsod');
+ipcMain.handle('bsod:diagnose', async () => { try { return await bsod.diagnose(); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('bsod:deep', async () => { try { return await bsod.deepAnalyze(); } catch (e) { return { error: e.message }; } });
+ipcMain.handle('bsod:export', async (_e, res) => {
+  try {
+    const r = await bsod.exportDumps(app.getPath('desktop'), res ? bsod.reportText(res) : '');
+    if (r.ok) shell.openPath(r.dir);
+    return r;
+  } catch (e) { return { error: e.message }; }
+});
+ipcMain.handle('bsod:getWinDbg', () => shell.openExternal('ms-windows-store://pdp/?productid=9PGJGD53TN86'));
 
 // ---- 应用内更新（见 src/updater.js） ----
 const updater = require('./src/updater');

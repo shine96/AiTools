@@ -306,3 +306,8 @@ label.sh-row { cursor: pointer; }
 label.sh-row input { margin-top: 2px; }
 .sh-row .risk { color: var(--warn); font-size: 12px; margin-top: 3px; line-height: 1.55; }
 .sh-row .n { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* 蓝屏诊断 */
+.bsod-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--accent2); }
+.bsod-drv { margin-top: 5px; font-size: 12.5px; color: var(--warn); }
+.bsod-adv ul { margin: 6px 0 0; padding-left: 18px; color: var(--dim); font-size: 12.5px; line-height: 1.7; }

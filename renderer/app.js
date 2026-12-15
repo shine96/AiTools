@@ -1061,6 +1061,16 @@ async function fixEnter() {
   }
 }
 $('#btnFixCheck').onclick = () => fixCheck();
+$('#fixMode').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  $$('#fixMode .chip').forEach((c) => c.classList.toggle('active', c === b));
+  $('#fixCommon').hidden = b.dataset.m !== 'common';
+  $('#fixBsod').hidden = b.dataset.m !== 'bsod';
+  if (fixMeta && !fixMeta.supported) {
+    $('#btnBsodCheck').disabled = true;
+    $('#bsodEmpty').lastElementChild.textContent = '蓝屏诊断只能在 Windows 上使用';
+  }
+});
 
 async function fixCheck() {
   busy(true, '正在检测系统…');
@@ -1101,9 +1111,13 @@ function fixCount() {
 $('#fixResult').addEventListener('change', (e) => { if (e.target.matches('[data-fix]')) fixCount(); });
 $('#fixResult').addEventListener('click', (e) => { if (e.target.id === 'btnFixRun') fixRepair(); });
 
-async function fixRepair() {
-  const ids = $$('#fixResult [data-fix]:checked').map((x) => x.dataset.fix);
-  const fixes = fixLast.fixes.filter((f) => ids.includes(f.id));
+let fixSource = 'common';
+async function fixRepair(source = 'common') {
+  fixSource = source;
+  const box = source === 'bsod' ? '#bsodResult' : '#fixResult';
+  const all = source === 'bsod' ? bsodLast.fixes : fixLast.fixes;
+  const ids = $$(box + ' [data-fix]:checked').map((x) => x.dataset.fix);
+  const fixes = all.filter((f) => ids.includes(f.id));
   if (!fixes.length) return;
   const risky = fixes.filter((f) => f.risk), slow = fixes.filter((f) => f.slow);
   const ok = await modal({ title: `执行 ${fixes.length} 项修复`, okClass: 'primary', ok: '开始修复',
@@ -1117,10 +1131,11 @@ async function fixRepair() {
   let r;
   try { r = await api.fixRepair(ids); } catch (e) { r = { error: e.message, done: [], failed: {} }; }
   busy(false);
-  const title = (id) => (fixLast.fixes.find((f) => f.id === id) || { title: id }).title;
+  const title = (id) => (all.find((f) => f.id === id) || { title: id }).title;
   const done = r.done || [], failed = Object.entries(r.failed || {});
   const skipped = r.canceled ? fixes.filter((f) => f.admin && !done.includes(f.id)).map((f) => f.title) : [];
   const reboot = fixes.some((f) => f.reboot && done.includes(f.id)) || done.includes('dism') || done.includes('sfc');
+  const memNote = done.includes('memDiag') ? '<div class="pr-note">已打开 Windows 内存诊断，请在它的窗口中选择「立即重新启动并检查问题」。</div>' : '';
   await modal({ title: r.error ? '修复失败' : failed.length || skipped.length ? '部分修复没有完成' : '修复完成', ok: '', cancel: '好的',
     body: `${done.length ? `<div class="pr-note">已完成：${done.map((id) => esc(title(id))).join('、')}</div>` : ''}
       ${failed.map(([id, m]) => `<div class="pr-note" style="color:var(--danger)">${esc(title(id))}：${esc(m)}</div>`).join('')}
@@ -1129,8 +1144,96 @@ async function fixRepair() {
       ${done.includes('storeInstall') ? '<div class="pr-note">应用商店正在后台安装，完成后会有系统通知。</div>' : ''}
       ${done.includes('sfc') ? '<div class="pr-note">系统文件检查的详细结果记录在 C:\\Windows\\Logs\\CBS\\CBS.log。</div>' : ''}
       ${reboot ? '<div class="pr-note">建议重启电脑，让修复完全生效。</div>' : ''}
+      ${memNote}
       <div class="pr-note">关闭这个窗口后会重新检测。</div>` });
-  fixCheck();
+  if (fixSource === 'bsod') bsodCheck(); else fixCheck();
+}
+
+// ---------------- 蓝屏诊断 ----------------
+let bsodLast = null;
+const fmtTime = (s) => new Date(s).toLocaleString('zh-CN', { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+$('#btnBsodCheck').onclick = () => bsodCheck();
+$('#btnBsodDeep').onclick = () => bsodDeep();
+$('#btnBsodExport').onclick = () => bsodExport();
+
+async function bsodCheck() {
+  busy(true, '正在读取蓝屏记录和系统日志…');
+  let r;
+  try { r = await api.bsodDiagnose(); } catch (e) { r = { error: e.message }; }
+  busy(false);
+  if (r.unsupported) { toast('蓝屏诊断只能在 Windows 上使用'); return; }
+  if (r.error) { toast(r.error, 5000); return; }
+  bsodLast = r; bsodRender();
+}
+
+function bsodRender() {
+  const r = bsodLast;
+  const hasDumps = r.dumps > 0 || r.minidumpDenied || r.crashes.some((c) => c.dump);
+  $('#btnBsodDeep').hidden = !r.count || !hasDumps;
+  $('#btnBsodDeep').textContent = r.deep.available ? (r.deep.analyzed ? '重新深度分析' : '深度分析') : '安装 WinDbg 以深度分析';
+  $('#btnBsodExport').hidden = !hasDumps;
+  const fixRow = (f) => `
+    <label class="sh-row"><input type="checkbox" data-fix="${esc(f.id)}" ${f.recommended ? 'checked' : ''}>
+      <div><div class="n">${esc(f.title)}${f.admin ? '<span class="badge sys">需要管理员</span>' : ''}${f.slow ? '<span class="badge sys">耗时较长</span>' : ''}${f.reboot ? '<span class="badge sys">重启后生效</span>' : ''}</div>
+        <div class="d">${esc(f.desc)}</div></div><span></span>
+    </label>`;
+  const crashRow = (c) => `
+    <div class="sh-row"><span class="sh-dot fail"></span>
+      <div><div>${esc(fmtTime(c.time))}　<span class="bsod-code">${esc(c.code)}</span>　${esc(c.name)}</div>
+        <div class="d">${esc(c.cause)}</div>
+        ${c.driver ? `<div class="bsod-drv">导致蓝屏的驱动：${esc(c.driver.name)}（${esc(c.driver.who)}）${c.driver.process ? `　进程：${esc(c.driver.process)}` : ''}</div>` : ''}
+        ${c.dump ? `<div class="d">转储文件：${esc(c.dump)}</div>` : ''}</div><span></span>
+    </div>`;
+  const deepTip = r.count && hasDumps && !r.deep.analyzed
+    ? `<div class="sh-row"><span class="sh-dot info"></span><div><div>${r.deep.available ? '可以用「深度分析」找出导致蓝屏的驱动' : '安装 WinDbg 后可以找出导致蓝屏的具体驱动'}</div>
+        <div class="d">${r.deep.available ? '会以管理员身份分析最近 5 个蓝屏转储文件。第一次分析需要从微软下载符号文件，可能需要几分钟。' : 'WinDbg 是微软官方的免费调试工具，可以在 Microsoft Store 安装。安装后回到这里点「深度分析」。'}</div></div><span></span></div>` : '';
+  $('#bsodEmpty').hidden = true;
+  $('#bsodResult').hidden = false;
+  $('#bsodResult').innerHTML = `
+    <div class="sh-sum">${r.count ? `<b class="bad">最近 60 天蓝屏 ${r.count} 次</b><span>最近一次 ${esc(fmtTime(r.crashes[0].time))}</span>` : `<b>最近 60 天没有蓝屏记录</b>`}<span>${esc(r.os)}</span></div>
+    ${r.count ? `<div class="sh-box">${r.crashes.slice(0, 20).map(crashRow).join('')}${deepTip}</div>` : ''}
+    ${r.checks.length ? `<div class="sh-sec">其他检查</div><div class="sh-box">${r.checks.map((c) => `
+      <div class="sh-row"><span class="sh-dot ${c.status}"></span><div><div>${esc(c.title)}</div>${c.detail ? `<div class="d" style="white-space:pre-line">${esc(c.detail)}</div>` : ''}</div><span></span></div>`).join('')}</div>` : ''}
+    ${r.advice.length ? `<div class="sh-sec">可能的原因和建议</div><div class="sh-box">${r.advice.map((a, i) => `
+      <div class="sh-row bsod-adv"><span class="sh-dot ${i ? 'info' : 'warn'}"></span><div><div>${esc(a.title)}</div><ul>${a.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div><span></span></div>`).join('')}</div>` : ''}
+    ${r.fixes.length ? `<div class="sh-sec">${r.fixes.some((f) => f.recommended) ? '建议的检查和修复' : '可以尝试的检查和修复'}<button id="btnBsodFix" class="btn primary sm">执行所选</button></div>
+      <div class="sh-box">${r.fixes.map(fixRow).join('')}</div>` : ''}`;
+  bsodFixCount();
+}
+function bsodFixCount() {
+  const b = $('#btnBsodFix'); if (!b) return;
+  const n = $$('#bsodResult [data-fix]:checked').length;
+  b.textContent = n ? `执行所选（${n}）` : '执行所选'; b.disabled = !n;
+}
+$('#bsodResult').addEventListener('change', (e) => { if (e.target.matches('[data-fix]')) bsodFixCount(); });
+$('#bsodResult').addEventListener('click', (e) => { if (e.target.id === 'btnBsodFix') fixRepair('bsod'); });
+
+async function bsodDeep() {
+  if (!bsodLast.deep.available) { api.bsodGetWinDbg(); toast('已打开 Microsoft Store 中的 WinDbg，安装后重新诊断', 5000); return; }
+  const ok = await modal({ title: '深度分析蓝屏文件', okClass: 'primary', ok: '开始分析',
+    body: `<div class="pr-note">用 WinDbg 分析最近 5 个蓝屏转储文件，找出导致蓝屏的驱动。</div>
+      <div class="pr-note">转储文件只有管理员可以读取，接下来会弹出「用户账户控制」窗口，请点「是」。第一次分析需要从微软服务器下载符号文件，可能需要几分钟。</div>` });
+  if (!ok) return;
+  closeModal();
+  busy(true, '正在分析蓝屏转储文件…（第一次需要下载符号文件，可能需要几分钟）');
+  let r;
+  try { r = await api.bsodDeep(); } catch (e) { r = { error: e.message }; }
+  busy(false);
+  if (r.canceled) { toast('已取消'); return; }
+  if (r.error) { await modal({ title: '深度分析失败', ok: '', cancel: '关闭', body: `<div class="pr-note">${esc(r.error)}</div>` }); return; }
+  bsodLast = r; bsodRender();
+  const found = r.crashes.filter((c) => c.driver).map((c) => c.driver.name);
+  toast(found.length ? `分析了 ${r.analyzedNow} 个转储文件，找到的驱动：${[...new Set(found)].join('、')}` : `分析了 ${r.analyzedNow} 个转储文件，没有定位到具体驱动`, 6000);
+}
+
+async function bsodExport() {
+  busy(true, '正在导出蓝屏文件…');
+  let r;
+  try { r = await api.bsodExport(bsodLast); } catch (e) { r = { error: e.message }; }
+  busy(false);
+  if (r.canceled) { toast('已取消'); return; }
+  if (r.error) { toast(r.error, 5000); return; }
+  toast(`已导出 ${r.copied} 个转储文件和诊断结果到桌面`, 5000);
 }
 
 // ================= 检查更新 =================

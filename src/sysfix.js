@@ -58,6 +58,10 @@ const FIXES = {
   wuReset: { title: '重置 Windows 更新组件', desc: '停止更新相关服务，把 SoftwareDistribution 和 catroot2 文件夹改名备份后重新启动服务。已下载的更新会重新下载。', admin: true },
   dism: { title: '修复系统映像（DISM）', desc: '运行 DISM /RestoreHealth，从 Windows 更新下载并替换损坏的系统组件。需要联网，通常需要 10–30 分钟。', admin: true, slow: true },
   sfc: { title: '检查并修复系统文件（SFC）', desc: '运行 sfc /scannow，检查并修复损坏的系统文件，通常需要 10–20 分钟。建议在「修复系统映像」之后执行。', admin: true, slow: true },
+  // 蓝屏诊断用到的修复
+  enableDump: { title: '开启蓝屏记录', desc: '把「写入调试信息」设为「自动内存转储」；系统没有虚拟内存时改为由系统管理。之后再蓝屏会保存转储文件，可以分析出原因。', admin: true, reboot: true },
+  chkdsk: { title: '检查硬盘错误（chkdsk）', desc: '在线扫描系统盘的文件系统错误（chkdsk /scan），不需要重启，通常几分钟。发现错误时会安排在下次重启时自动修复。', admin: true, slow: true },
+  memDiag: { title: '检查内存（Windows 内存诊断）', desc: '打开 Windows 内存诊断，选择「立即重新启动并检查问题」后电脑会重启并检查内存，大约 10–20 分钟。结果在重启后显示，回到这里重新诊断也能看到。', admin: true },
 };
 
 // ---------------- 检测 ----------------
@@ -273,8 +277,20 @@ foreach ($s in 'CryptSvc', 'BITS', 'wuauserv') { Start-Service -Name $s -ErrorAc
   dism: String.raw`& DISM.exe /Online /Cleanup-Image /RestoreHealth /NoRestart | Out-Null
 if ($LASTEXITCODE -and $LASTEXITCODE -ne 3010) { throw ('DISM 失败（错误 ' + $LASTEXITCODE + '），日志在 C:\Windows\Logs\DISM\dism.log') }`,
   sfc: String.raw`& sfc.exe /scannow | Out-Null`,
+  enableDump: String.raw`$cc = 'HKLM:\SYSTEM\CurrentControlSet\Control\CrashControl'
+Set-ItemProperty -LiteralPath $cc -Name CrashDumpEnabled -Value 7 -Type DWord
+$cs = Get-CimInstance Win32_ComputerSystem
+if (-not $cs.AutomaticManagedPagefile -and -not @(Get-CimInstance Win32_PageFileSetting -ErrorAction SilentlyContinue).Count) {
+  Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true }
+}`,
+  chkdsk: String.raw`& chkdsk.exe $env:SystemDrive /scan | Out-Null
+if ($LASTEXITCODE -ge 3) {
+  & cmd.exe /c ('echo Y| chkdsk ' + $env:SystemDrive + ' /f') | Out-Null
+  throw '发现文件系统错误，已安排在下次重启时自动修复，请重启电脑'
+}`,
+  memDiag: String.raw`Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\mdsched.exe')`,
 };
-const ADMIN_ORDER = ['services', 'storePolicy', 'hosts', 'loopback', 'timeSync', 'flushDns', 'winsock', 'wuReset', 'dism', 'sfc'];
+const ADMIN_ORDER = ['services', 'storePolicy', 'hosts', 'loopback', 'timeSync', 'flushDns', 'winsock', 'wuReset', 'enableDump', 'chkdsk', 'dism', 'sfc', 'memDiag'];
 const USER_ORDER = ['tls', 'storePolicy', 'storeInstall', 'storeReregister', 'storeReset'];
 
 function buildScript(ids, snippets, order, json) {

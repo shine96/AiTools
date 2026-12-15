@@ -255,9 +255,16 @@
       <header class="top">
         <div>
           <h1>系统修复</h1>
-          <p class="sub">检查应用商店、系统更新、网络、系统时间和系统文件等常见问题，并一键修复</p>
+          <p class="sub">检查应用商店、系统更新、网络、系统时间和系统文件等常见问题，诊断蓝屏原因，并一键修复</p>
         </div>
       </header>
+      <div class="filters">
+        <div class="chips" id="fixMode">
+          <button class="chip active" data-m="common">常见问题</button>
+          <button class="chip" data-m="bsod">蓝屏诊断</button>
+        </div>
+      </div>
+      <div id="fixCommon" class="pr-view">
       <div class="pr-form">
         <label class="pr-f">遇到的问题<select id="fixIssue" class="select"><option value="">不清楚，全面检查</option></select></label>
         <button id="btnFixCheck" class="btn primary">开始检测</button>
@@ -268,6 +275,20 @@
         <div>选择遇到的问题（可以不选），点击「开始检测」</div>
       </div>
       <div id="fixResult" class="list sh-result" hidden></div>
+      </div>
+      <div id="fixBsod" class="pr-view" hidden>
+        <div class="pr-form">
+          <button id="btnBsodCheck" class="btn primary">开始诊断</button>
+          <button id="btnBsodDeep" class="btn" hidden>深度分析</button>
+          <button id="btnBsodExport" class="btn" hidden>导出蓝屏文件</button>
+        </div>
+        <div class="pr-range">读取最近 60 天的蓝屏记录、硬件错误、硬盘错误和驱动安装记录，分析蓝屏原因</div>
+        <div id="bsodEmpty" class="empty">
+          <div class="big"><svg class="i"><use href="#i-warn"/></svg></div>
+          <div>电脑蓝屏、自动重启或死机时，点击「开始诊断」</div>
+        </div>
+        <div id="bsodResult" class="list sh-result" hidden></div>
+      </div>
     </section>
   </main>
 

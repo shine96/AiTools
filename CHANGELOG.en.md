@@ -4,6 +4,12 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.11.1 - 2026-12-15
+
+- Fixed: on Windows, reading the S.M.A.R.T. details in **Disk Health** failed with "Cannot convert value NVMe to type System.Int32". NVMe SSDs showed no remaining life, and other drives got no details either.
+- Improved: the detailed read now reads each part separately, so one failure no longer stops the rest.
+- Improved: when the NVMe health log can't be read, the drive card says why (for example, a driver such as Intel RST that doesn't support it) and Windows' reliability data is used instead.
+
 ## 1.11.0 - 2026-12-15
 
 - New: disk health check. **Hardware Info** has a new **Disk Health** view that tells NVMe SSDs, SATA SSDs and hard drives apart and judges each by its own data:

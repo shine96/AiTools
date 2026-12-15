@@ -4,6 +4,11 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.10.1 - 2026-12-15
+
+- Fixed: on Windows, **Blue Screen** diagnosis showed an error and couldn't run after clicking **Start Diagnosis**.
+- Fixed: when a system command failed, its error message was shown as garbled text. It is now readable.
+
 ## 1.10.0 - 2026-12-15
 
 - New: blue screen diagnosis (Windows). **System Repair** has a new **Blue Screen** view that finds out why the computer shows a blue screen, restarts by itself or freezes:

@@ -44,7 +44,7 @@ AiTools finds these files, explains what each one is, and lets you choose what t
 - **Batch uninstall.** Select several apps and remove them all with one click.
   - macOS: Homebrew apps go through `brew uninstall --cask`. Other apps go to the Trash, and Finder asks for your password when admin rights are needed.
   - Windows: MSI, Inno Setup and NSIS installers run silently. Store apps are removed with `Remove-AppxPackage`. UAC asks for confirmation when needed.
-- **Leftover cleanup.** It finds the preferences, caches and support folders an app leaves behind and lists them so you can choose what to remove.
+- **Thorough leftover cleanup.** After the uninstall, it finds the preferences, caches and data folders an app leaves behind, and on Windows also its registry entries, shortcuts, scheduled tasks and services. You choose what to remove. Registry entries are backed up first, and files go to the Recycle Bin.
 - **System apps are handled with care.** macOS apps protected by SIP and Windows components that Windows doesn't allow to be removed are listed but can't be uninstalled. Other Windows system apps can be uninstalled after a clear warning.
 
 ### Memory cleanup
@@ -154,9 +154,14 @@ Tip: quit the AI tools whose files you are cleaning first, so no files are in us
 1. Choose **Software** in the sidebar. The first scan starts on its own. Click **Scan Apps** to refresh the list later.
 2. Filter by **All**, **User Installed** or **System Apps**, search by name, or sort by size.
 3. Click **Uninstall** on one app, or tick several and click **Uninstall Selected**.
-4. The confirmation window lists the files each app leaves behind. Untick any you want to keep, then confirm.
+4. Click **Uninstall** in the confirmation window.
+   - Keep **Find and clean leftovers after uninstalling** on to look for leftovers once the uninstall is done.
    - On Windows, keep **Silent uninstall** on to skip each uninstaller's wizard.
 5. The status of each app is shown when it finishes. On macOS, apps go to the Trash. On Windows, the app's own uninstaller runs.
+6. The **Clean Leftovers** window then lists what was found, grouped by type, with the reason for each item. Untick anything you want to keep and click **Clean Selected**.
+   - Files and shortcuts go to the Recycle Bin (the Trash on macOS). On Windows, registry entries are backed up before they are deleted. Click **Open Registry Backup** afterwards to see the backup.
+   - Items marked **Needs admin** are approved together in a single UAC prompt.
+   - Items that couldn't be removed show a ✕. Hover over it to see why.
 
 System apps are listed so you can see everything installed. Apps marked **Can't uninstall** are locked; hover over the label to see why. On Windows, removable system apps can be ticked and uninstalled, and the confirmation window shows a red warning first. Select-all under **All** never ticks system apps; switch to **System Apps** to select them.
 

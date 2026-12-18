@@ -4,6 +4,16 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.12.0 - 2026-12-18
+
+- New: thorough cleanup after uninstalling. Once an app is uninstalled, AiTools looks for everything it left behind and lists it for you to confirm before removing anything:
+  - Windows: registry entries (the app's and its publisher's settings, the stale uninstall entry, startup entries, program paths and the app's own file types), shortcuts in the Start Menu, on the desktop and in the Startup folder, data folders (AppData, ProgramData, Program Files, the temp folder, the hidden `.name` folder in your user folder and the install folder), scheduled tasks and services.
+  - Items are grouped by type, and each one says why it was found. Items that need administrator rights are marked, and you approve them all at once.
+  - Registry entries are backed up before they are deleted, and you can open the backup afterwards. Files and shortcuts go to the Recycle Bin, so you can restore them.
+  - Safeguards: anything named after another installed app is skipped. A publisher's folder or registry key is removed only when no other app from that publisher is installed. System file types are never deleted. A same-named folder in Documents may hold your own files, so it starts unticked.
+  - macOS and Linux now also list leftovers after the uninstall for you to confirm. On Linux, autostart entries and desktop shortcuts are found too.
+- Improved: the uninstall confirmation has a new option, **Find and clean leftovers after uninstalling**, on by default.
+
 ## 1.11.1 - 2026-12-15
 
 - Fixed: on Windows, reading the S.M.A.R.T. details in **Disk Health** failed with "Cannot convert value NVMe to type System.Int32". NVMe SSDs showed no remaining life, and other drives got no details either.

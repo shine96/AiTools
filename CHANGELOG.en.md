@@ -4,6 +4,10 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.13.1 - 2026-12-18
+
+- Improved: this is the first version delivered as a quick update. Updating from v1.13.0 downloads only about 500 KB, with nothing to reinstall. There are no feature changes in this version.
+
 ## 1.13.0 - 2026-12-18
 
 - New: quick updates. When a new version only changes the app's own code, **Update Now** downloads an update package of about 500 KB instead of the full installer. Nothing is reinstalled; the app restarts by itself into the new version.

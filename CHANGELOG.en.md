@@ -4,6 +4,15 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.13.0 - 2026-12-18
+
+- New: quick updates. When a new version only changes the app's own code, **Update Now** downloads an update package of about 500 KB instead of the full installer. Nothing is reinstalled; the app restarts by itself into the new version.
+  - The update package is digitally signed and checked against a public key built into the app, so it can't be tampered with, even when downloaded through a mirror. Its SHA-256 checksum is verified too.
+  - When a new version changes Electron or how the app is packaged, the full installer is used automatically.
+  - If the new version can't start after a quick update, the app goes back to the previous version by itself, explains what happened, and offers the installer for that version.
+  - Works on Windows (installer and portable), macOS and Linux (AppImage and deb). Versions installed from the deb package can now update inside the app too.
+  - Available from this version on: install this version with the installer once, and later small versions can use quick updates.
+
 ## 1.12.1 - 2026-12-18
 
 - New: **Software** now groups apps by type: AI tools, developer tools, browsers, office and productivity, chat and social, audio and video, graphics and design, games, network and downloads, system and security tools, drivers and hardware, runtimes and components, system apps, and other.

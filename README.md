@@ -237,6 +237,7 @@ AiTools shows an icon in the Windows notification area (it may be under the ^ ar
 AiTools checks GitHub for a new version each time it starts. When one is found, it shows the version number and the changelog.
 
 - Click **Update Now**. AiTools downloads the right package for your system and chip, showing the progress. You can cancel the download at any time. The file's SHA-256 checksum is verified. The app then installs the update and reopens by itself.
+  - **Quick updates**: when a new version only changes the app's code, only an update package of about 500 KB is downloaded. Nothing is reinstalled, and the app restarts by itself. The package is digitally signed, so it can't be tampered with, even through a mirror. If the new version can't start, the app goes back to the previous one by itself. When a version needs a new Electron or similar, the full installer is used instead.
   - On macOS this works when the app is in your **Applications** folder. If it isn't, the button changes to **Go to Download** and opens the download in your browser.
 - Click **Later** to dismiss the window. A small **New version** badge then stays at the top right of the window; click it to open the update window again.
 - To check by hand, click **Check for Updates** at the bottom left.

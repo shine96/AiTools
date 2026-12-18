@@ -41,6 +41,7 @@ AiTools finds these files, explains what each one is, and lets you choose what t
   - On macOS it covers `/Applications`, `~/Applications`, `/System/Applications` and CoreServices.
   - On Windows it covers desktop programs from the registry and Store/UWP apps.
 - **Shows where each app came from:** System, App Store, Homebrew, Store, Runtime and so on. It also shows real icons and the size on disk.
+- **Groups apps by type:** AI tools, developer tools, browsers, office and productivity, chat and social, audio and video, drivers and hardware, runtimes and components, and more. Each group shows its app count and total size, can be folded, and can be selected as a whole.
 - **Batch uninstall.** Select several apps and remove them all with one click.
   - macOS: Homebrew apps go through `brew uninstall --cask`. Other apps go to the Trash, and Finder asks for your password when admin rights are needed.
   - Windows: MSI, Inno Setup and NSIS installers run silently. Store apps are removed with `Remove-AppxPackage`. UAC asks for confirmation when needed.
@@ -153,6 +154,7 @@ Tip: quit the AI tools whose files you are cleaning first, so no files are in us
 
 1. Choose **Software** in the sidebar. The first scan starts on its own. Click **Scan Apps** to refresh the list later.
 2. Filter by **All**, **User Installed** or **System Apps**, search by name, or sort by size.
+   - The list is grouped by type by default. Click a group header to fold or unfold it, or tick it to select every app in the group that can be uninstalled. Switch to **No grouping** at the top right for a flat list.
 3. Click **Uninstall** on one app, or tick several and click **Uninstall Selected**.
 4. Click **Uninstall** in the confirmation window.
    - Keep **Find and clean leftovers after uninstalling** on to look for leftovers once the uninstall is done.

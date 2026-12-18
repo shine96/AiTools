@@ -4,6 +4,14 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.12.1 - 2026-12-18
+
+- New: **Software** now groups apps by type: AI tools, developer tools, browsers, office and productivity, chat and social, audio and video, graphics and design, games, network and downloads, system and security tools, drivers and hardware, runtimes and components, system apps, and other.
+  - The type comes from the app's name, the category the app declares itself (macOS and Linux) and its publisher.
+  - Each group shows its app count and total size. Click a group header to fold or unfold it, and tick it to select every app in the group that can be uninstalled.
+  - A new **Group by type / No grouping** switch sits next to the sort option. The choice and which groups are folded are remembered.
+  - Search also matches type names, so typing "developer" finds all developer tools.
+
 ## 1.12.0 - 2026-12-18
 
 - New: thorough cleanup after uninstalling. Once an app is uninstalled, AiTools looks for everything it left behind and lists it for you to confirm before removing anything:

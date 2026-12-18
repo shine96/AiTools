@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, nativeTheme, screen, clipboard } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const junk = require('./src/junk');
 const appsImpl = process.platform === 'win32' ? require('./src/apps-win') : process.platform === 'linux' ? require('./src/apps-linux') : require('./src/apps-mac');
 
@@ -24,6 +25,9 @@ app.on('second-instance', () => { if (app.isReady()) showWindow(); });
 let lastApps = [];          // 最近一次扫描的应用列表（卸载时以此为准，不信任渲染进程传来的数据）
 let lastJunkPaths = new Set(); // 最近一次扫描出的可清理路径
 const leftoverCache = new Map(); // appId -> 残留路径集合
+const leftoverItems = new Map(); // 残留项 id -> 残留项（卸载后扫描的结果；清理时只接受这里面的 id）
+const installProfiles = new Map(); // appId -> 卸载前记录的安装目录和 exe 名称（Windows）
+const leftoversWin = process.platform === 'win32' ? require('./src/leftovers-win') : null;
 
 function createWindow() {
   win = new BrowserWindow({
@@ -123,12 +127,55 @@ ipcMain.handle('apps:uninstall', async (_e, { id, leftovers = [], silent = true 
   if (!a) return { ok: false, error: '未找到该应用，请重新扫描' };
   if (!a.uninstallable) return { ok: false, error: a.blockReason || '该软件不可卸载' };
   const allowed = leftovers.filter((p) => leftoverCache.get(id)?.has(p) && junk.isSafeToDelete(p));
+  // 卸载前记下安装目录和其中的 exe（卸载后通常就没有了），用于之后查找残留
+  if (leftoversWin) { try { installProfiles.set(id, await leftoversWin.profile(a)); } catch { installProfiles.set(id, { dirs: [], exes: [] }); } }
   try {
     return await appsImpl.uninstall(a, { leftovers: allowed, trash, silent }); // { ok, canceled, log, failed }
   } catch (e) {
     return { ok: false, error: e.message };
   }
 });
+// 卸载后查找残留：Windows 查注册表、快捷方式、文件、计划任务和服务；macOS / Linux 查数据文件
+ipcMain.handle('apps:leftoverScan', async (_e, ids = []) => {
+  const removed = new Set(ids);
+  const out = {};
+  for (const id of ids) {
+    const a = lastApps.find((x) => x.id === id);
+    if (!a) { out[id] = []; continue; }
+    send('progress', { scope: 'leftovers', name: a.name });
+    let items = [];
+    try {
+      if (leftoversWin) items = await leftoversWin.scan(a, installProfiles.get(id) || { dirs: [], exes: [] }, lastApps, removed);
+      else items = (await appsImpl.findLeftovers(a)).filter((r) => junk.isSafeToDelete(r.path)).map((r, i) => ({
+        id: `${id}#${i}`, type: /\/(autostart)\//.test(r.path) || /\.desktop$/.test(r.path) ? 'shortcut' : /\/Preferences\//.test(r.path) ? 'pref' : 'file',
+        path: r.path, label: r.path, size: r.size, conf: 'high', checked: true, admin: false,
+        why: /LaunchAgents|autostart/.test(r.path) ? '开机启动项' : /\/Preferences\//.test(r.path) ? '偏好设置' : '软件数据',
+      }));
+    } catch (e) { items = []; }
+    for (const it of items) leftoverItems.set(it.id, { ...it, appId: id });
+    out[id] = items;
+  }
+  return out;
+});
+ipcMain.handle('apps:leftoverClean', async (_e, itemIds = []) => {
+  const items = itemIds.map((i) => leftoverItems.get(i)).filter(Boolean);
+  if (!items.length) return { done: [], failed: [] };
+  if (leftoversWin) {
+    const d = new Date(), p2 = (n) => String(n).padStart(2, '0');
+    const backupDir = path.join(app.getPath('userData'), 'registry-backup', `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`);
+    try { return await leftoversWin.clean(items, { trash, backupDir }); } catch (e) { return { done: [], failed: items.map((it) => ({ id: it.id, error: e.message })) }; }
+  }
+  const done = [], failed = [];
+  for (const it of items) {
+    try {
+      if (!junk.isSafeToDelete(it.path)) throw new Error('受保护的位置，已拒绝删除');
+      if (fs.existsSync(it.path)) await trash(it.path);
+      done.push(it.id);
+    } catch (e) { failed.push({ id: it.id, error: e.message }); }
+  }
+  return { done, failed };
+});
+ipcMain.handle('apps:openBackup', (_e, dir) => { if (dir && dir.startsWith(path.join(app.getPath('userData'), 'registry-backup'))) shell.openPath(dir); });
 ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
 
 // ---- 内存清理（见 src/memory.js） ----

@@ -96,6 +96,7 @@ api.onProgress((p) => {
   if ($('#busy').hidden) return;
   if (p.scope === 'junk' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: p.total - p.done <= 6 ? 99 : (100 * (p.done + 1)) / p.total, text: `正在扫描 AI 工具目录 ${p.done}/${p.total}`, current: p.current });
   else if (p.scope === 'hw' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: (100 * Math.min(p.total, p.done + 1)) / p.total, text: `正在读取硬件信息 ${p.done}/${p.total}` });
+  else if (p.scope === 'leftovers') $('#busyText').textContent = '正在查找残留：' + p.name;
   else if (p.scope === 'sysfix') $('#busyText').textContent = p.phase === 'admin'
     ? '正在以管理员身份修复…' + (p.slow ? '（包含系统文件修复，可能需要 10–40 分钟，请不要关机）' : '')
     : '正在修复应用商店和当前用户的设置…';
@@ -410,52 +411,112 @@ $('#appSort').addEventListener('change', renderApps);
 $('#btnScanApps').onclick = scanApps;
 $('#btnBatchUninstall').onclick = () => uninstallFlow(apps.filter((a) => selectedApps.has(a.id)));
 
-// 卸载流程：查找残留 → 确认 → 逐个卸载 → 显示结果
+// 卸载流程：确认 → 逐个卸载 → 卸载成功后查找残留（注册表、快捷方式、文件等）→ 确认后清理
 async function uninstallFlow(list) {
   if (!list.length) return;
-  busy(true, '正在查找残留文件…');
-  const lefts = {};
-  for (const a of list) { $('#busyText').textContent = '正在查找残留：' + a.name; lefts[a.id] = await api.leftovers(a.id); }
-  busy(false);
   const isWin = ENV.platform === 'win32';
   const body = list.map((a) => `
     <div class="u-app" data-id="${esc(a.id)}">
       <div class="h">${iconCache.get(a.id) ? `<img src="${iconCache.get(a.id)}" width="22" height="22" />` : ''}<b>${esc(a.name)}</b>
         <span style="color:var(--dim)">${esc(a.version)}</span> <span class="badge src">${esc(a.source)}</span><span class="st">${fmt(a.size)}</span></div>
-      ${lefts[a.id].length ? `<div class="lo"><div style="color:var(--dim);margin-bottom:4px">同时清理残留文件：</div>${lefts[a.id].map((l) => `
-        <label class="item"><input type="checkbox" class="lo-ck" data-p="${esc(l.path)}" checked /><span class="p" title="${esc(l.path)}">‎${esc(shortPath(l.path))}</span><span class="r">${fmt(l.size)}</span></label>`).join('')}</div>`
-        : '<div class="lo" style="color:var(--dim)">未发现残留文件</div>'}
       <div class="log"></div>
     </div>`).join('');
   const sysList = list.filter((a) => a.system);
   const warn = sysList.length ? `<div class="sys-warn">${icon('warn')}<div><b>其中 ${sysList.length} 个是系统应用或系统组件</b>：${sysList.map((a) => esc(a.name)).join('、')}。卸载后可能导致相关系统功能无法使用，请确认你知道它的用途。</div></div>` : '';
-  const extra = isWin ? '<label class="check"><input type="checkbox" id="silent" checked /> 静默卸载（尽量跳过卸载向导）</label>' : (ENV.platform === 'linux' ? '<span style="color:var(--dim);font-size:12px">软件包通过包管理器卸载（需要管理员授权），残留文件移到回收站</span>' : '<span style="color:var(--dim);font-size:12px">应用和残留将移到废纸篓</span>');
+  const what = isWin ? '注册表、快捷方式、文件、计划任务和服务' : ENV.platform === 'linux' ? '配置、缓存、开机启动项和桌面快捷方式' : '偏好设置、缓存、应用数据和登录项';
+  const extra = `<div class="u-opts"><label class="check"><input type="checkbox" id="cleanLeft" checked /> 卸载完成后查找并清理残留（${what}）</label>`
+    + (isWin ? '<label class="check"><input type="checkbox" id="silent" checked /> 静默卸载（尽量跳过卸载向导）</label>' : '')
+    + (ENV.platform === 'linux' ? '<span style="color:var(--dim);font-size:12px">软件包通过包管理器卸载（需要管理员授权）</span>' : ENV.platform === 'darwin' ? '<span style="color:var(--dim);font-size:12px">应用将移到废纸篓</span>' : '') + '</div>';
   const ok = await modal({ title: `卸载 ${list.length} 个软件`, body: warn + body, extra, ok: list.length > 1 ? '一键卸载全部' : '卸载' });
   if (!ok) return;
   const silent = isWin ? $('#silent').checked : true;
+  const cleanLeft = $('#cleanLeft').checked;
   $('#mOk').disabled = true; $('#mCancel').disabled = true;
+  $$('#mExtra input').forEach((c) => (c.disabled = true));
   let okCount = 0, cancelCount = 0, failCount = 0;
+  const removed = [];
   for (const a of list) {
     const box = $(`.u-app[data-id="${CSS.escape(a.id)}"]`);
     const st = $('.st', box); st.className = 'st run'; st.textContent = '卸载中…';
     box.scrollIntoView({ block: 'nearest' });
-    const leftovers = $$('.lo-ck', box).filter((c) => c.checked).map((c) => c.dataset.p);
-    $$('input', box).forEach((c) => (c.disabled = true));
-    const r = await api.uninstall(a.id, leftovers, silent);
+    const r = await api.uninstall(a.id, [], silent);
     if (r.ok) {
       okCount++; st.className = 'st ok'; st.innerHTML = icon('check') + ' 已卸载';
       selectedApps.delete(a.id);
       apps = apps.filter((x) => x.id !== a.id);
+      removed.push(a);
     } else if (r.canceled) {
       cancelCount++; st.className = 'st warn'; st.innerHTML = icon('x') + ' 已取消';
     } else { failCount++; st.className = 'st err'; st.innerHTML = icon('x') + ' 失败'; }
-    $('.log', box).textContent = [...(r.log || []), r.error ? '错误：' + r.error : '', ...(r.failed || []).map((f) => `残留清理失败：${f.path}（${f.error}）`)].filter(Boolean).join('\n');
+    $('.log', box).textContent = [...(r.log || []), r.error ? '错误：' + r.error : ''].filter(Boolean).join('\n');
   }
-  $('#mCancel').disabled = false; $('#mCancel').textContent = '完成'; $('#mOk').hidden = true;
   renderApps();
-  toast([`卸载完成：成功 ${okCount} 个`, cancelCount && `取消 ${cancelCount} 个`, failCount && `失败 ${failCount} 个`].filter(Boolean).join('，'), 4000);
+  const summary = [`卸载完成：成功 ${okCount} 个`, cancelCount && `取消 ${cancelCount} 个`, failCount && `失败 ${failCount} 个`].filter(Boolean).join('，');
+  if (cleanLeft && removed.length) {
+    // 有失败或取消的软件时，先让用户看完卸载结果，再进入清理残留
+    if (cancelCount || failCount) {
+      $('#mCancel').disabled = false; $('#mCancel').textContent = '继续清理残留'; $('#mOk').hidden = true;
+      await new Promise((res) => { $('#mCancel').onclick = () => { closeModal(); res(); }; });
+    } else closeModal();
+    await leftoverFlow(removed, summary);
+  } else {
+    $('#mCancel').disabled = false; $('#mCancel').textContent = '完成'; $('#mOk').hidden = true;
+    toast(summary, 4000);
+  }
   // Windows 上部分卸载程序会异步运行，稍后自动重新扫描
   if (isWin) setTimeout(() => { if ($('#modal').hidden) scanApps(); }, 8000);
+}
+
+const LO_GROUPS = [
+  ['regkey', '注册表'], ['regvalue', '注册表（开机启动等）'], ['pref', '偏好设置'], ['shortcut', '快捷方式和启动项'],
+  ['file', '文件和文件夹'], ['task', '计划任务'], ['service', '服务'],
+];
+async function leftoverFlow(removed, summary) {
+  busy(true, '正在查找残留…');
+  let res = {};
+  try { res = await api.leftoverScan(removed.map((a) => a.id)); } catch (e) { res = {}; }
+  busy(false);
+  const total = removed.reduce((n, a) => n + (res[a.id] || []).length, 0);
+  if (!total) { toast(summary + '，没有发现残留', 4000); return; }
+  const isWin = ENV.platform === 'win32';
+  const row = (it) => `
+    <label class="item lo-item" data-id="${esc(it.id)}"><input type="checkbox" class="lo-ck" data-id="${esc(it.id)}" ${it.checked ? 'checked' : ''} />
+      <span class="lo-t"><span class="p" title="${esc(it.label)}">‎${esc(it.type === 'file' || it.type === 'shortcut' || it.type === 'pref' ? shortPath(it.label) : it.label)}</span>
+        <span class="lo-why">${esc(it.why || '')}${it.admin ? '<span class="badge sys">需要管理员</span>' : ''}${it.conf === 'low' ? '<span class="badge caution">可能是你的文件，请确认</span>' : ''}</span></span>
+      <span class="r">${it.size ? fmt(it.size) : ''}</span><span class="lo-st"></span></label>`;
+  const body = `<div class="lo-sum">${esc(summary)}。发现 <b>${total}</b> 项残留，确认后清理：</div>` + removed.filter((a) => (res[a.id] || []).length).map((a) => {
+    const items = res[a.id];
+    return `<div class="u-app"><div class="h"><b>${esc(a.name)}</b><span class="st">${items.length} 项</span></div><div class="lo">
+      ${LO_GROUPS.map(([t, label]) => { const g = items.filter((x) => x.type === t); return g.length ? `<div class="lo-g">${label}（${g.length}）</div>${g.map(row).join('')}` : ''; }).join('')}
+    </div></div>`;
+  }).join('');
+  const extra = `<span style="color:var(--dim);font-size:12px">${isWin ? '文件和快捷方式移到回收站；注册表删除前会自动备份；部分项目需要管理员授权' : (ENV.platform === 'darwin' ? '残留将移到废纸篓' : '残留将移到回收站')}</span>`;
+  const count = () => $$('#mBody .lo-ck:checked').length;
+  const pending = modal({ title: '清理残留', body, extra, ok: '清理所选', cancel: '跳过' });
+  const refresh = () => { const n = count(); $('#mOk').textContent = `清理所选（${n}）`; $('#mOk').disabled = !n; };
+  refresh();
+  $('#mBody').onchange = refresh;
+  const go = await pending;
+  $('#mBody').onchange = null;
+  if (!go) return;
+  const ids = $$('#mBody .lo-ck:checked').map((c) => c.dataset.id);
+  $('#mOk').disabled = true; $('#mCancel').disabled = true;
+  $$('#mBody .lo-ck').forEach((c) => (c.disabled = true));
+  for (const id of ids) { const s = $(`.lo-item[data-id="${CSS.escape(id)}"] .lo-st`); if (s) { s.className = 'lo-st st run'; s.textContent = '…'; } }
+  let r;
+  try { r = await api.leftoverClean(ids); } catch (e) { r = { done: [], failed: ids.map((id) => ({ id, error: e.message })) }; }
+  const done = new Set(r.done || []);
+  for (const id of ids) {
+    const s = $(`.lo-item[data-id="${CSS.escape(id)}"] .lo-st`); if (!s) continue;
+    const f = (r.failed || []).find((x) => x.id === id);
+    if (done.has(id)) { s.className = 'lo-st st ok'; s.innerHTML = icon('check'); }
+    else { s.className = 'lo-st st err'; s.innerHTML = icon('x'); s.title = f ? f.error : '没有完成'; s.parentElement.title = f ? f.error : ''; }
+  }
+  const fails = (r.failed || []).length;
+  $('#mExtra').innerHTML = `<span style="font-size:12.5px">已清理 ${done.size} 项${fails ? `，<span style="color:var(--danger)">${fails} 项没有清理</span>（鼠标移到 ✕ 上查看原因）` : ''}${r.canceled ? '，需要管理员授权的项目已取消' : ''}</span>`
+    + (r.backupDir ? ' <button class="btn ghost sm" id="btnRegBackup">打开注册表备份</button>' : '');
+  if (r.backupDir) $('#btnRegBackup').onclick = () => api.openBackup(r.backupDir);
+  $('#mCancel').disabled = false; $('#mCancel').textContent = '完成'; $('#mOk').hidden = true;
 }
 
 // ================= 内存清理 =================

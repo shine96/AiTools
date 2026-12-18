@@ -336,3 +336,16 @@ label.sh-row input { margin-top: 2px; }
 .dh-smart th { text-align: left; color: var(--dim); font-weight: 400; padding: 4px 8px; border-bottom: 1px solid var(--line); }
 .dh-smart td { padding: 4px 8px; border-bottom: 1px dashed rgba(255,255,255,.04); }
 .dh-smart tr.fail td { color: var(--danger); }
+
+/* 卸载后清理残留 */
+.u-opts { display: flex; flex-direction: column; gap: 4px; }
+.lo-sum { margin-bottom: 10px; font-size: 13px; color: var(--dim); }
+.lo-sum b { color: var(--text); }
+.lo-g { margin: 8px 0 3px; color: var(--dim); font-size: 11.5px; }
+.lo-g:first-child { margin-top: 2px; }
+.u-app .lo .lo-item { grid-template-columns: 22px 1fr 70px 20px; align-items: start; }
+.lo-item input { margin-top: 2px; }
+.lo-t { min-width: 0; display: flex; flex-direction: column; }
+.lo-why { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
+.lo-why .badge { font-size: 10px; padding: 0 6px; }
+.lo-st .i { width: 14px; height: 14px; }

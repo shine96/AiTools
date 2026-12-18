@@ -309,6 +309,19 @@ async function findLeftovers(app) {
   }
   if (app.flatpak) { const p = path.join(HOME, '.var', 'app', app.flatpak); if (await exists(p)) found.push(p); }
   if (app.snap) { const p = path.join(HOME, 'snap', app.snap); if (await exists(p)) found.push(p); }
+  // 开机自启动项和桌面上的快捷方式：文件名匹配，或者 Exec 指向这个应用
+  const appBin = app.exec ? path.basename(app.exec) : '';
+  for (const d of [path.join(xdgConfig, 'autostart'), path.join(HOME, 'Desktop'), path.join(HOME, '桌面')]) {
+    for (const p of await children(d)) {
+      if (!p.endsWith('.desktop')) continue;
+      const n = path.basename(p, '.desktop');
+      if (names.has(n) || names.has(n.toLowerCase())) { found.push(p); continue; }
+      try {
+        const t = execTarget(parseDesktop(await fsp.readFile(p, 'utf8')).Exec || '');
+        if (appBin && appBin.length >= 3 && path.basename(t) === appBin) found.push(p);
+      } catch {}
+    }
+  }
   // 用户自己的启动器（应用本身之外的副本）
   if (app.desktopKind !== 'user') {
     const p = path.join(USER_APPS, path.basename(app.desktopFile || ''));

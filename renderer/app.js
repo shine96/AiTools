@@ -297,6 +297,9 @@ $('#btnClean').onclick = cleanJunk;
 let apps = [];
 let appFilter = 'all';
 const selectedApps = new Set();
+const collapsedCats = new Set(JSON.parse(localStorage.getItem('appCollapsed') || '[]')); // 折叠起来的分类
+$('#appGroup').value = localStorage.getItem('appGroup') || 'cat';
+const catName = (id) => (ENV.categories || []).find((c) => c.id === id)?.name || '其它';
 const iconCache = new Map();
 
 async function scanApps() {
@@ -321,6 +324,7 @@ async function loadSizes() {
       const el = document.querySelector(`.tr[data-id="${CSS.escape(id)}"] .size`);
       if (el) el.textContent = fmt(s);
     }
+    updateGroupState();
   }
   if ($('#appSort').value === 'size') renderApps();
   updateAppsSummary();
@@ -329,7 +333,7 @@ async function loadSizes() {
 function visibleApps() {
   const q = $('#appSearch').value.trim().toLowerCase();
   let list = apps.filter((a) => appFilter === 'all' || (appFilter === 'system' ? a.system : !a.system));
-  if (q) list = list.filter((a) => [a.name, a.publisher, a.bundleId, a.location].some((x) => (x || '').toLowerCase().includes(q)));
+  if (q) list = list.filter((a) => [a.name, a.publisher, a.bundleId, a.location, catName(a.category)].some((x) => (x || '').toLowerCase().includes(q)));
   if ($('#appSort').value === 'size') list = [...list].sort((a, b) => (b.size || 0) - (a.size || 0));
   return list;
 }
@@ -342,8 +346,8 @@ function renderApps() {
   $('#cUser').textContent = apps.filter((a) => !a.system).length;
   $('#cSys').textContent = apps.filter((a) => a.system).length;
   const list = visibleApps();
-  $('#appRows').innerHTML = list.map((a) => `
-    <div class="tr ${a.system ? 'sys' : ''}" data-id="${esc(a.id)}">
+  const row = (a) => `
+    <div class="tr ${a.system ? 'sys' : ''}" data-id="${esc(a.id)}" data-cat="${esc(a.category || 'other')}">
       <div><input type="checkbox" class="app-ck" ${a.uninstallable ? '' : `disabled title="${esc(a.blockReason || '不可卸载')}"`} ${selectedApps.has(a.id) ? 'checked' : ''} /></div>
       <div class="app">${iconCache.get(a.id) ? `<img src="${iconCache.get(a.id)}" />` : `<div class="ph">${esc((a.name || '?')[0])}</div>`}
         <div><div class="n" title="${esc(a.name)}">${esc(a.name)}</div><div class="m" title="${esc(a.location || a.publisher)}">${esc(a.publisher || a.location || '')}</div></div></div>
@@ -351,7 +355,24 @@ function renderApps() {
       <div><span class="badge ${a.system ? 'sys' : 'src'}">${esc(a.source)}</span></div>
       <div class="r size">${fmt(a.size)}</div>
       <div class="r">${a.uninstallable ? `<button class="btn sm un">卸载</button>` : `<span class="lock" title="${esc(a.blockReason || '不可卸载')}">不可卸载</span>${a.location ? `<button class="link reveal-app" title="在文件夹中显示">${icon('reveal')}</button>` : ''}`}</div>
-    </div>`).join('');
+    </div>`;
+  if ($('#appGroup').value !== 'cat') $('#appRows').innerHTML = list.map(row).join('');
+  else {
+    // 按类型分组：分类顺序固定，组内沿用当前排序；分组标题可以折叠，勾选框选中组内所有可卸载的软件
+    const order = (ENV.categories || []).map((c) => c.id);
+    const groups = new Map();
+    for (const a of list) { const c = order.includes(a.category) ? a.category : 'other'; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(a); }
+    const searching = !!$('#appSearch').value.trim();
+    $('#appRows').innerHTML = [...groups.keys()].sort((x, y) => order.indexOf(x) - order.indexOf(y)).map((c) => {
+      const g = groups.get(c);
+      const open = searching || !collapsedCats.has(c);
+      return `<div class="grp ${open ? 'open' : ''}" data-cat="${esc(c)}">
+        <div><input type="checkbox" class="grp-ck" title="选中这一组" ${g.some(bulkSelectable) ? '' : 'disabled'} /></div>
+        <div class="gn">${icon('chevron')}<b>${esc(catName(c))}</b><i>${g.length}</i></div>
+        <div class="r gsize"></div></div>` + (open ? g.map(row).join('') : '');
+    }).join('');
+    updateGroupState();
+  }
   lazyIcons();
   updateAppsSummary();
 }
@@ -377,6 +398,20 @@ function lazyIcons() { $$('#appRows .tr').forEach((r) => { if (!iconCache.get(r.
 // 全选时不会顺带选中系统应用（除非当前正在看「系统应用」筛选），避免误删
 const bulkSelectable = (a) => a.uninstallable && (!a.system || appFilter === 'system');
 
+// 分组标题上的勾选状态和总大小
+function updateGroupState() {
+  for (const el of $$('#appRows .grp')) {
+    const g = visibleApps().filter((a) => (a.category || 'other') === el.dataset.cat || (el.dataset.cat === 'other' && !(ENV.categories || []).some((c) => c.id === a.category)));
+    const sel = g.filter(bulkSelectable);
+    const ck = $('.grp-ck', el);
+    const n = sel.filter((a) => selectedApps.has(a.id)).length;
+    ck.checked = sel.length > 0 && n === sel.length;
+    ck.indeterminate = n > 0 && n < sel.length;
+    const total = g.reduce((s, a) => s + (a.size || 0), 0);
+    $('.gsize', el).textContent = total ? fmt(total) : '';
+  }
+}
+
 function updateAppsSummary() {
   const sel = apps.filter((a) => selectedApps.has(a.id));
   const s = sel.reduce((x, a) => x + (a.size || 0), 0);
@@ -385,15 +420,34 @@ function updateAppsSummary() {
   $('#btnBatchUninstall').textContent = sel.length ? `一键卸载选中 (${sel.length})` : '一键卸载选中';
   const vis = visibleApps().filter(bulkSelectable);
   $('#appAll').checked = vis.length > 0 && vis.every((a) => selectedApps.has(a.id));
+  updateGroupState();
 }
 
 $('#appRows').addEventListener('change', (e) => {
+  if (e.target.classList.contains('grp-ck')) {
+    const cat = e.target.closest('.grp').dataset.cat;
+    for (const a of visibleApps()) {
+      if ((a.category || 'other') !== cat || !bulkSelectable(a)) continue;
+      e.target.checked ? selectedApps.add(a.id) : selectedApps.delete(a.id);
+    }
+    renderApps();
+    return;
+  }
   if (!e.target.classList.contains('app-ck')) return;
   const id = e.target.closest('.tr').dataset.id;
   e.target.checked ? selectedApps.add(id) : selectedApps.delete(id);
   updateAppsSummary();
 });
 $('#appRows').addEventListener('click', (e) => {
+  const grp = e.target.closest('.grp');
+  if (grp && !e.target.classList.contains('grp-ck')) {
+    const c = grp.dataset.cat;
+    if ($('#appSearch').value.trim()) return; // 搜索时总是展开
+    collapsedCats.has(c) ? collapsedCats.delete(c) : collapsedCats.add(c);
+    localStorage.setItem('appCollapsed', JSON.stringify([...collapsedCats]));
+    renderApps();
+    return;
+  }
   const row = e.target.closest('.tr'); if (!row) return;
   const a = apps.find((x) => x.id === row.dataset.id);
   if (e.target.classList.contains('un')) uninstallFlow([a]);
@@ -408,6 +462,7 @@ $$('#appFilter .chip').forEach((c) => c.addEventListener('click', () => {
 }));
 $('#appSearch').addEventListener('input', renderApps);
 $('#appSort').addEventListener('change', renderApps);
+$('#appGroup').addEventListener('change', () => { localStorage.setItem('appGroup', $('#appGroup').value); renderApps(); });
 $('#btnScanApps').onclick = scanApps;
 $('#btnBatchUninstall').onclick = () => uninstallFlow(apps.filter((a) => selectedApps.has(a.id)));
 

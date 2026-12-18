@@ -106,6 +106,7 @@ async function scanApps(onProgress = () => {}) {
       version: info.CFBundleShortVersionString || info.CFBundleVersion || '',
       publisher: info.CFBundleIdentifier || '',
       bundleId: info.CFBundleIdentifier || '',
+      catHint: info.LSApplicationCategoryType || '', // 例如 public.app-category.developer-tools
       location: p,
       system,
       source,

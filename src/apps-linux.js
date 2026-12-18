@@ -248,6 +248,7 @@ async function scanApps(onProgress = () => {}) {
       location,
       desktopFile: x.file,
       desktopKind: x.kind,
+      catHint: e.Categories || '', // 例如 Development;IDE;
       exec: target,
       icon,
       system,

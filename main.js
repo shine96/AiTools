@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, nativeTheme, sc
 const path = require('path');
 const fs = require('fs');
 const junk = require('./src/junk');
+const appCategory = require('./src/appcategory');
 const appsImpl = process.platform === 'win32' ? require('./src/apps-win') : process.platform === 'linux' ? require('./src/apps-linux') : require('./src/apps-mac');
 
 const tray = require('./src/tray');
@@ -56,7 +57,7 @@ function createWindow() {
 const send = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data);
 const trash = (p) => shell.trashItem(p);
 
-ipcMain.handle('env', () => ({ platform: process.platform, version: app.getVersion() }));
+ipcMain.handle('env', () => ({ platform: process.platform, version: app.getVersion(), categories: appCategory.CATEGORIES }));
 
 // ---- AI 垃圾 ----
 ipcMain.handle('junk:scan', async (_e, opts) => {
@@ -83,6 +84,7 @@ ipcMain.handle('junk:delete', async (_e, { paths, permanent }) => {
 // ---- 软件管理 ----
 ipcMain.handle('apps:scan', async () => {
   lastApps = await appsImpl.scanApps((p) => send('progress', { scope: 'apps', ...p }));
+  for (const a of lastApps) a.category = appCategory.categorize(a);
   return lastApps;
 });
 ipcMain.handle('apps:sizes', async (_e, ids) => {

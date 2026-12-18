@@ -63,6 +63,9 @@ jobs:
       - name: Check Linux modules load
         run: node -e "for (const m of ['apps-linux','memory','hardware','printers']) require('./src/' + m); console.log('ok')"
 
+      - name: Write shell fingerprint
+        run: node scripts/hot.js shell
+
       - name: Build
         shell: bash
         env:

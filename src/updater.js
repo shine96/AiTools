@@ -1,5 +1,11 @@
 // 应用内更新：检查 GitHub Releases → 下载完整安装包（带进度、可取消、SHA-256 校验）→ 退出并安装 → 重新打开
 //
+// 快速更新（热更新）：新版本只改了应用代码时，Release 里带有快速更新包（几百 KB），不用重新安装：
+//   AiTools-<版本>-hot.json  说明文件（版本、外壳指纹、代码包的 SHA-256），用 Ed25519 签名
+//   AiTools-<版本>-hot.gz    代码包
+// 签名用安装包里 boot.js 的公钥验证（镜像站改不了），外壳指纹必须和本机安装包一致；
+// 下载并校验后解压到 <userData>/hot/<版本>/，重新启动后由 boot.js 加载。不满足条件时照常用安装包更新。
+//
 // 不使用 electron-updater：macOS 上它要求应用经过付费证书签名，本项目的安装包没有签名。
 // 各平台安装方式（耗时步骤都在退出前完成并显示进度，见 install()）：
 //   Windows 安装版：运行新的 NSIS 安装包，显示安装进度窗口，装完自动启动
@@ -140,6 +146,63 @@ async function autoInstallBlocker() {
   return null;
 }
 
+// ---- 快速更新 ----
+const HOT_FORMAT = 1;
+const boot = () => global.aitoolsBoot || null;
+// 签名的内容，与 scripts/hot.js 的 signedText 保持一致
+const hotSignedText = (m) => ['aitools-hot', m.format, m.version, m.shellKey, m.file, m.size, m.sha256].join('\n');
+// 说明文件可用时返回 null，否则返回原因
+function hotProblem(m, version, b = boot()) {
+  if (!b || !b.shellKey) return '当前安装包不支持快速更新';
+  if (!m || m.format !== HOT_FORMAT || m.version !== version) return '快速更新包的版本不对';
+  if (m.file !== `AiTools-${version}-hot.gz` || !/^[0-9a-f]{64}$/.test(String(m.sha256)) || !(m.size > 0)) return '快速更新包的说明文件无效';
+  let ok = false;
+  try { ok = crypto.verify(null, Buffer.from(hotSignedText(m)), crypto.createPublicKey(b.publicKey), Buffer.from(String(m.sig || ''), 'base64')); } catch { ok = false; }
+  if (!ok) return '快速更新包的签名无效';
+  if (m.shellKey !== b.shellKey) return '新版本更换了程序外壳，需要用安装包更新';
+  const st = b.readState ? b.readState() : null;
+  if (st && st.failed === version) return '这个版本的快速更新上次启动失败';
+  return null;
+}
+// 读取说明文件（很小）：按更新源直连或走镜像
+async function fetchHotManifest(asset, viaMirror) {
+  const tries = viaMirror ? [true] : [false, ...(getSource().source === 'github' ? [] : [true])];
+  for (const m of tries) {
+    try {
+      const { r } = await fetchWithTimeout(m ? mirrored(asset.browser_download_url) : asset.browser_download_url, { timeout: 15000 });
+      if (r.ok) return JSON.parse(await r.text());
+    } catch { /* 换下一个来源 */ }
+  }
+  return null;
+}
+// 代码包里允许的文件
+const HOT_PATH = /^(main\.js|preload\.js|build\/icon\.png|(src|renderer)\/[A-Za-z0-9._\-\/]+)$/;
+// 解压代码包到 <hotRoot>/<版本>/ 并登记，下次启动时生效；返回写入的文件数
+async function applyHot(file, m, b = boot(), onProgress = () => {}) {
+  const buf = await fsp.readFile(file);
+  if (crypto.createHash('sha256').update(buf).digest('hex') !== m.sha256) throw new Error('快速更新包校验失败（SHA-256 不一致）');
+  let pkg;
+  try { pkg = JSON.parse(require('zlib').gunzipSync(buf).toString('utf8')); } catch { throw new Error('快速更新包已损坏'); }
+  if (!pkg || pkg.format !== HOT_FORMAT || pkg.version !== m.version || pkg.shellKey !== m.shellKey || !pkg.files) throw new Error('快速更新包与说明文件不一致');
+  const names = Object.keys(pkg.files);
+  for (const need of ['main.js', 'preload.js', 'renderer/index.html']) if (!names.includes(need)) throw new Error('快速更新包缺少 ' + need);
+  for (const n of names) if (!HOT_PATH.test(n) || n.split('/').some((x) => x === '..' || x === '.' || x === '')) throw new Error('快速更新包含有不允许的文件：' + n);
+  const dest = path.join(b.hotRoot, m.version);
+  const tmp = `${dest}.tmp-${process.pid}`;
+  await fsp.rm(tmp, { recursive: true, force: true });
+  let i = 0;
+  for (const n of names) {
+    const out = path.join(tmp, ...n.split('/'));
+    await fsp.mkdir(path.dirname(out), { recursive: true });
+    await fsp.writeFile(out, Buffer.from(pkg.files[n], 'base64'));
+    if (++i % 10 === 0) onProgress((i / names.length) * 100);
+  }
+  await fsp.rm(dest, { recursive: true, force: true });
+  await fsp.rename(tmp, dest);
+  await fsp.writeFile(b.stateFile, JSON.stringify({ version: m.version, shellKey: m.shellKey, tries: 0, ok: false, at: Date.now() }));
+  return names.length;
+}
+
 let latest = null;     // 最近一次检查到的版本信息（下载时以此为准，不信任界面传来的地址）
 let downloaded = null; // { file, version }
 let aborter = null;
@@ -171,11 +234,26 @@ async function check() {
     const current = app.getVersion();
     const version = String(d.tag_name || '').replace(/^v/i, '');
     const { install, manual } = pickAssets(d.assets || []);
-    latest = { version, install, pageUrl: d.html_url };
-    const blocker = install ? await autoInstallBlocker() : '没有找到适合当前系统的安装包';
+    latest = { version, install, pageUrl: d.html_url, hot: null };
+    const hasUpdate = compareVer(version, current) > 0;
+    // 有快速更新包、签名有效、外壳没变时，用快速更新
+    let hotNote = '';
+    if (hasUpdate && app.isPackaged && boot() && boot().shellKey) {
+      const ma = (d.assets || []).find((a) => a.name === `AiTools-${version}-hot.json`);
+      const ba = (d.assets || []).find((a) => a.name === `AiTools-${version}-hot.gz`);
+      if (ma && ba) {
+        const m = await fetchHotManifest(ma, viaMirror);
+        const why = m ? hotProblem(m, version) : '读取快速更新包的说明文件失败';
+        if (!why && ba.size === m.size) latest.hot = { manifest: m, asset: ba };
+        else hotNote = why || '快速更新包大小不一致';
+      }
+    }
+    const hot = !!latest.hot;
+    const blocker = hot ? null : install ? await autoInstallBlocker() : '没有找到适合当前系统的安装包';
     return {
+      hot, hotNote,
       current, latest: version,
-      hasUpdate: compareVer(version, current) > 0,
+      hasUpdate,
       // Release 正文里 <!-- i18n --> 之后是英文和日文日志，<!-- downloads --> 之后（或旧版本的「## 下载」之后）是下载说明；界面是中文，只显示中文日志
       notes: String(d.body || '').split('<!-- downloads -->')[0].split('<!-- i18n -->')[0].split(/^##\s*(?:下载|Download)\s*$/m)[0]
         .replace(/^##\s*更新日志\s*$/m, '').trim(),
@@ -185,8 +263,8 @@ async function check() {
       manualUrl: manual ? (viaMirror ? mirrored(manual.browser_download_url) : manual.browser_download_url) : d.html_url,
       mirror: viaMirror ? mirrorHost() : null,
       source,
-      assetName: install ? install.name : null,
-      assetSize: install ? install.size : 0,
+      assetName: hot ? latest.hot.asset.name : install ? install.name : null,
+      assetSize: hot ? latest.hot.asset.size : install ? install.size : 0,
       canAutoInstall: !blocker,
       blocker,
     };
@@ -198,9 +276,10 @@ async function check() {
 // 下载安装包：流式写入临时目录，边下边算 SHA-256；onProgress({ received, total, speed, mirror })
 // 按更新源下载：「自动」先直连 GitHub，连不上、超时或中途卡住 30 秒时从头改用镜像；SHA-256 与 Release 公布的摘要比对
 async function download(onProgress) {
-  if (!latest || !latest.install) return { error: '请先检查更新' };
-  const asset = latest.install;
-  if (downloaded && downloaded.version === latest.version && fs.existsSync(downloaded.file)) {
+  if (!latest || !(latest.hot || latest.install)) return { error: '请先检查更新' };
+  const hot = latest.hot;
+  const asset = hot ? hot.asset : latest.install;
+  if (downloaded && downloaded.version === latest.version && downloaded.name === asset.name && fs.existsSync(downloaded.file)) {
     onProgress({ received: asset.size, total: asset.size, speed: 0 });
     return { ok: true };
   }
@@ -218,12 +297,12 @@ async function download(onProgress) {
       const r = await downloadOnce(url, part, asset, user.signal, (p) => onProgress({ ...p, mirror: viaMirror ? mirrorHost() : null }));
       if (user.signal.aborted) return { canceled: true };
       if (r.ok) {
-        // GitHub 为 Release 附件提供 sha256 摘要，校验通过才允许安装
-        const expected = String(asset.digest || '').replace(/^sha256:/i, '').toLowerCase();
+        // GitHub 为 Release 附件提供 sha256 摘要，校验通过才允许安装；快速更新包以签过名的说明文件为准
+        const expected = hot ? hot.manifest.sha256 : String(asset.digest || '').replace(/^sha256:/i, '').toLowerCase();
         if (expected && expected !== r.sha256) { await fsp.rm(part, { force: true }); return { error: '文件校验失败（SHA-256 不一致），已放弃安装' }; }
         await fsp.rename(part, file);
         onProgress({ received: r.received, total: r.received, speed: 0, mirror: viaMirror ? mirrorHost() : null });
-        downloaded = { file, version: latest.version };
+        downloaded = { file, version: latest.version, name: asset.name, hot: hot ? hot.manifest : null };
         if (viaMirror && source === 'auto') preferMirror = true;
         return { ok: true, verified: !!expected, mirror: viaMirror ? mirrorHost() : null };
       }
@@ -331,6 +410,7 @@ function winInstallModeFlag() {
 // onProgress({ step, percent })
 async function install(onProgress = () => {}) {
   if (!downloaded || !fs.existsSync(downloaded.file)) return { error: '安装包不存在，请重新下载' };
+  if (downloaded.hot) return installHot(onProgress);
   const blocker = await autoInstallBlocker();
   if (blocker) return { error: blocker };
   const file = downloaded.file;
@@ -431,6 +511,25 @@ async function install(onProgress = () => {}) {
   return { ok: true, external: process.platform === 'win32' && !isPortable() };
 }
 
+// 快速更新：解压代码 → 记录更新 → 重新启动
+async function installHot(onProgress) {
+  const m = downloaded.hot;
+  try {
+    onProgress({ step: '正在解压新版本…', percent: 0 });
+    await applyHot(downloaded.file, m, boot(), (pct) => onProgress({ step: '正在解压新版本…', percent: Math.round(pct) }));
+  } catch (e) {
+    return { error: e.message };
+  }
+  onProgress({ step: '新版本已准备好', percent: 100 });
+  await fsp.writeFile(pendingFile(), JSON.stringify({ from: app.getVersion(), to: m.version, at: Date.now(), hot: true })).catch(() => {});
+  await fsp.rm(downloaded.file, { force: true }).catch(() => {});
+  downloaded = null;
+  // 免安装版和 AppImage 要重新启动原来的文件，而不是解压出来的临时程序
+  const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.env.APPIMAGE;
+  setTimeout(() => { app.relaunch(exe ? { execPath: exe } : undefined); app.quit(); }, 800);
+  return { ok: true, external: false, hot: true };
+}
+
 // 启动时调用一次：上次更新是否成功（成功、失败或没有更新过），读完即删除记录
 async function takeResult() {
   let p = null, err = '';
@@ -440,9 +539,13 @@ async function takeResult() {
   await fsp.rm(errorFile(), { force: true }).catch(() => {});
   if (!p || !p.to || Date.now() - (p.at || 0) > 24 * 3600 * 1000) return null;
   const now = app.getVersion();
-  if (compareVer(now, p.to) >= 0) return { ok: true, from: p.from, version: now };
+  if (compareVer(now, p.to) >= 0) return { ok: true, from: p.from, version: now, hot: !!p.hot };
+  const st = boot() && boot().readState ? boot().readState() : null;
+  if (p.hot && st && st.failed === p.to) {
+    return { ok: false, from: p.from, to: p.to, current: now, error: `快速更新到 v${p.to} 后程序没能正常启动，已自动恢复到 v${now}。再点「检查更新」会改用安装包更新。`, pageUrl: `https://github.com/${REPO}/releases/tag/v${p.to}` };
+  }
   return {
-    ok: false, from: p.from, to: p.to,
+    ok: false, from: p.from, to: p.to, current: now,
     error: err || '新版本没有安装成功（安装程序可能被取消或关闭）',
     pageUrl: `https://github.com/${REPO}/releases/tag/v${p.to}`,
   };
@@ -456,4 +559,4 @@ function openUrl(url) {
   if (ok) return shell.openExternal(url);
 }
 
-module.exports = { check, download, cancel, install, takeResult, openUrl, getSource, setSource, _test: { compareVer, pickAssets, mirrored, normalizeMirror } };
+module.exports = { check, download, cancel, install, takeResult, openUrl, getSource, setSource, _test: { compareVer, pickAssets, mirrored, normalizeMirror, hotProblem, hotSignedText, applyHot, HOT_PATH } };

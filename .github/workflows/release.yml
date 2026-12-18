@@ -66,6 +66,10 @@ jobs:
         shell: bash
         run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
 
+      # 外壳指纹（shell.json）：快速更新只在外壳没变时可用，见 scripts/hot.js
+      - name: Write shell fingerprint
+        run: node scripts/hot.js shell
+
       - name: Build ${{ matrix.name }}
         shell: bash
         run: npx electron-builder --${{ matrix.platform }} --${{ matrix.arch }} ${{ matrix.extra }} --publish never
@@ -94,6 +98,12 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+
+      # 快速更新包：只含应用代码，用 Secrets 里的 HOT_UPDATE_KEY 签名；没有配置私钥时跳过
+      - name: Build quick-update package
+        env:
+          HOT_UPDATE_KEY: ${{ secrets.HOT_UPDATE_KEY }}
+        run: node scripts/hot.js bundle "${GITHUB_REF_NAME#v}" artifacts
 
       - name: List files
         run: ls -lh artifacts

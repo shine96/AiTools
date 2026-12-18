@@ -1468,7 +1468,9 @@ async function showUpdateDialog() {
   if (!info || !$('#modal').hidden || !$('#prog').hidden) return; // 其它弹窗打开时不打断
   $('#updPill').hidden = true;
   const date = info.publishedAt ? new Date(info.publishedAt).toLocaleDateString('zh-CN') : '';
-  const tip = info.canAutoInstall
+  const tip = info.hot
+    ? `这是一次<b>快速更新</b>：只需下载 ${fmt(info.assetSize)}，不用重新安装，下载后应用会自动重启。`
+    : info.canAutoInstall
     ? `点击「立即更新」将自动下载 <code>${esc(info.assetName)}</code>（${fmt(info.assetSize)}），下载完成后自动安装并重新打开，安装过程会显示进度。`
     : `暂时无法自动安装：${esc(info.blocker || '未知原因')}。点击「前往下载」在浏览器中下载新版本。`;
   $('#mTitle').textContent = `发现新版本 v${info.latest}`;
@@ -1514,10 +1516,10 @@ async function showUpdateDialog() {
     // 2. 安装：解压或复制新版本（显示进度）→ 退出并替换 → 自动打开新版本
     $('#updBar').classList.add('done');
     $('#updPct').textContent = '100%'; $('#updSpeed').textContent = '';
-    $('#updState').style.color = ''; $('#updState').textContent = (r.verified ? '下载完成，已通过 SHA-256 校验' : '下载完成') + (r.mirror ? `（通过镜像站 ${r.mirror} 下载）` : '');
+    $('#updState').style.color = ''; $('#updState').textContent = (info.hot ? '下载完成，已通过签名和 SHA-256 校验' : r.verified ? '下载完成，已通过 SHA-256 校验' : '下载完成') + (r.mirror ? `（通过镜像站 ${r.mirror} 下载）` : '');
     ok.textContent = '正在安装…'; cancel.disabled = true;
     await new Promise((res) => setTimeout(res, 600));
-    $('#mTitle').textContent = `正在安装 v${info.latest}…`;
+    $('#mTitle').textContent = info.hot ? `正在更新到 v${info.latest}…` : `正在安装 v${info.latest}…`;
     $('#updBar').classList.remove('done'); $('#updBar').style.width = '0%';
     $('#updPct').textContent = '0%'; $('#updBytes').textContent = '正在准备安装…'; $('#updState').textContent = '';
     const ins = await api.installUpdate();
@@ -1539,10 +1541,10 @@ async function showUpdateDialog() {
 async function showUpdateResult() {
   const r = await api.updateResult();
   if (!r) return;
-  if (r.ok) { toast(`已更新到 v${r.version}`, 4000); return; }
+  if (r.ok) { toast(r.hot ? `已快速更新到 v${r.version}` : `已更新到 v${r.version}`, 4000); return; }
   if (!$('#modal').hidden) { toast('更新没有完成：' + r.error, 6000); return; }
   $('#mTitle').textContent = `更新到 v${r.to} 没有完成`;
-  $('#mBody').innerHTML = `<p>${esc(r.error)}</p><p style="color:var(--dim)">当前仍是 v${esc(r.from)}。可以稍后再点左下角「检查更新」重试，或在浏览器中下载新版本手动安装。</p>`;
+  $('#mBody').innerHTML = `<p>${esc(r.error)}</p><p style="color:var(--dim)">当前是 v${esc(r.current || r.from)}。可以稍后再点左下角「检查更新」重试，或在浏览器中下载新版本手动安装。</p>`;
   $('#mExtra').innerHTML = '';
   const ok = $('#mOk'), cancel = $('#mCancel');
   ok.hidden = false; ok.disabled = false; ok.className = 'btn primary'; ok.textContent = '前往下载';

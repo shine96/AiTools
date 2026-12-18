@@ -44,6 +44,8 @@ function createWindow() {
   });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // 界面成功打开：告诉 boot.js 这一版代码可用（快速更新后连续启动失败会自动改回安装包自带的代码）
+  win.webContents.once('did-finish-load', () => { if (global.aitoolsBoot) global.aitoolsBoot.confirm(); });
   // 关闭窗口时隐藏到托盘，应用在后台继续运行（托盘菜单里可以关掉）
   win.on('session-end', () => { quitting = true; }); // Windows 注销或关机：直接退出，不能拦住
   win.on('close', (e) => {

@@ -53,6 +53,9 @@ jobs:
           TAG: ${{ inputs.release_tag }}
         run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
 
+      - name: Write shell fingerprint
+        run: node scripts/hot.js shell
+
       - name: Build ${{ matrix.name }}
         shell: bash
         run: npx electron-builder ${{ matrix.args }} --publish never

@@ -3,18 +3,20 @@
   "productName": "AiTools",
   "version": "1.12.1",
   "description": "清理 AI Agent 工具产生的无用文件，扫描并一键卸载已安装软件（macOS / Windows / Linux）",
-  "main": "main.js",
+  "main": "boot.js",
   "scripts": {
     "start": "electron .",
     "check": "node scripts/selftest.js",
-    "dist:mac": "electron-builder --mac --x64 --arm64 --publish never",
-    "dist:win": "electron-builder --win --ia32 --x64 --arm64 --publish never"
+    "dist:mac": "node scripts/hot.js shell && electron-builder --mac --x64 --arm64 --publish never",
+    "dist:win": "node scripts/hot.js shell && electron-builder --win --ia32 --x64 --arm64 --publish never"
   },
   "license": "Apache-2.0",
   "build": {
     "appId": "com.local.aicleaner",
     "productName": "AiTools",
     "files": [
+      "boot.js",
+      "shell.json",
       "main.js",
       "preload.js",
       "src/**/*",

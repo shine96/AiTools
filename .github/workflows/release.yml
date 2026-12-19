@@ -42,8 +42,9 @@ jobs:
           # Electron 44 起不再提供 32 位 Windows 版本，x86 使用最后一个支持的 Electron 43
           - { name: 'Windows x86 (32-bit)',   os: windows-latest, platform: win, arch: ia32, extra: '-c.electronVersion=43.8.13' }
           - { name: 'Windows ARM64',          os: windows-latest, platform: win, arch: arm64 }
-          - { name: 'macOS Intel',            os: macos-latest,   platform: mac, arch: x64 }
-          - { name: 'macOS Apple Silicon (M)', os: macos-latest,  platform: mac, arch: arm64 }
+          # macOS：Intel 和 Apple 芯片两个版本在同一台机器上打包（没有原生模块，可以交叉打包）。
+          # GitHub 的 macOS 机器经常排不上队（排 15 分钟后整个任务被取消），合成一个任务只需要一台
+          - { name: 'macOS (Intel + Apple Silicon)', os: macos-latest, platform: mac, arch: x64, extra: '--arm64', artifact: mac }
           # Linux：AppImage（免安装）+ deb；ARM64 在 x64 机器上交叉打包（没有原生模块，只需打包）
           - { name: 'Linux x64',              os: ubuntu-latest,  platform: linux, arch: x64 }
           - { name: 'Linux ARM64',            os: ubuntu-latest,  platform: linux, arch: arm64 }
@@ -77,7 +78,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.platform }}-${{ matrix.arch }}
+          name: ${{ matrix.artifact || format('{0}-{1}', matrix.platform, matrix.arch) }}
           if-no-files-found: error
           path: |
             dist/*.exe

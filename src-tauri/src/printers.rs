@@ -65,6 +65,8 @@ pub fn interfaces() -> Vec<Value> {
     let mut list = NetworkInterface::show().unwrap_or_default();
     if cfg!(unix) { list.sort_by_key(|i| i.index); } // 库返回的顺序不固定，默认选中第一个网卡，所以按系统编号排
     for i in list {
+        // Linux：跳过没有连接的网卡（如没有容器在运行的 docker0）
+        if cfg!(target_os = "linux") && std::fs::read_to_string(format!("/sys/class/net/{}/operstate", i.name)).is_ok_and(|x| x.trim() == "down") { continue; }
         for a in &i.addr {
             let Addr::V4(a) = a else { continue };
             if a.ip.is_loopback() || a.ip.is_link_local() || a.ip.is_unspecified() { continue; }

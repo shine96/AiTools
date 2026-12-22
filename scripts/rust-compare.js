@@ -39,7 +39,12 @@ async function step(name, fn) { const t = Date.now(); try { await fn(); } catch 
     const r = await rust('leftovers', some);
     const mine = []; for (const a of some) mine.push((await apps.findLeftovers(a)).map((x) => x.path).sort());
     same('残留', mine, r.map((x) => x.map((y) => y.path).sort()));
-    if (process.platform !== 'linux') same('大小', await apps.appSizes(some.map((a) => a.id), list), Object.fromEntries(await Promise.all(some.map(async (a) => [a.id, process.platform === 'darwin' ? (await rust('sizes', [a.id]))[a.id] : (await rust('appsize', a))]))));
+    if (process.platform !== 'linux') {
+      const a = await apps.appSizes(some.map((x) => x.id), list), b = Object.fromEntries(await Promise.all(some.map(async (a) => [a.id, process.platform === 'darwin' ? (await rust('sizes', [a.id]))[a.id] : (await rust('appsize', a))])));
+      // Windows：JS 版按磁盘簇取整，Rust 版用文件大小，允许相差 2%
+      if (process.platform === 'win32') for (const k in b) if (Math.abs(a[k] - b[k]) <= a[k] * 0.02) b[k] = a[k];
+      same('大小', a, b);
+    }
   });
   await step('垃圾扫描', async () => {
     const norm = (g) => by(g.map((x) => ({ id: x.id, name: x.name, risk: x.risk, items: x.items.map((i) => i.path).sort() })), 'id');
@@ -49,7 +54,9 @@ async function step(name, fn) { const t = Date.now(); try { await fn(); } catch 
     // 频率、剩余空间、电量等会随时间变化，只比较名称和字段
     const shape = (c) => c.map((x) => [x.id, x.items.map((i) => [i.title, i.props.filter(([k]) => !/频率|可用|已用|剩余|电量|使用|信号|速率|运行/.test(k))])]);
     const a = await M('hardware').collect(() => {}, []), b = await rust('hw');
-    same('硬件信息', shape(a), shape(b), a.map((x) => `${x.id}:${x.items.length}`).join(' '));
+    // Linux：JS 版解析网卡的设备路径有误，读不到型号，所以不比较网卡
+    const skip = (c) => c.filter((x) => process.platform !== 'linux' || x.id !== 'network');
+    same('硬件信息', shape(skip(a)), shape(skip(b)), a.map((x) => `${x.id}:${x.items.length}`).join(' '));
   });
   await step('硬盘健康', async () => { if (process.platform !== 'linux') same('硬盘健康', await M('diskhealth').check(), await rust('disk')); });
   await step('内存', async () => {

@@ -53,15 +53,25 @@ pub fn exists(p: &Path) -> bool { p.symlink_metadata().is_ok() }
 pub fn size_of(p: &Path) -> u64 {
     let Ok(md) = p.symlink_metadata() else { return 0 };
     if md.file_type().is_symlink() { return 0; }
-    if !md.is_dir() { return file_size(&md); }
+    if !md.is_dir() { return file_size(p, &md); }
     let Ok(rd) = std::fs::read_dir(p) else { return 0 };
     let kids: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
     kids.par_iter().map(|k| size_of(k)).sum()
 }
 #[cfg(unix)]
-fn file_size(md: &std::fs::Metadata) -> u64 { use std::os::unix::fs::MetadataExt; md.blocks() * 512 }
-#[cfg(not(unix))]
-fn file_size(md: &std::fs::Metadata) -> u64 { md.len() }
+fn file_size(_p: &Path, md: &std::fs::Metadata) -> u64 { use std::os::unix::fs::MetadataExt; md.blocks() * 512 }
+/// 稀疏、压缩和只在云端的文件（OneDrive 等）实际占用的空间比文件大小小得多，要另外查询
+#[cfg(windows)]
+fn file_size(p: &Path, md: &std::fs::Metadata) -> u64 {
+    use std::os::windows::{ffi::OsStrExt, fs::MetadataExt};
+    const SPECIAL: u32 = 0x200 | 0x800 | 0x1000 | 0x40_0000; // SPARSE_FILE | COMPRESSED | OFFLINE | RECALL_ON_DATA_ACCESS
+    if md.file_attributes() & SPECIAL == 0 { return md.len(); }
+    let w: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+    let mut high = 0u32;
+    let low = unsafe { windows_sys::Win32::Storage::FileSystem::GetCompressedFileSizeW(w.as_ptr(), &mut high) };
+    let n = (high as u64) << 32 | low as u64;
+    if low == u32::MAX { md.len() } else { n.min(md.len()) }
+}
 
 /// 修改时间（毫秒）
 pub fn mtime_of(p: &Path) -> f64 {

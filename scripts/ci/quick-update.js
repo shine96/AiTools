@@ -48,7 +48,7 @@ const env = { ...process.env, HOME: home, CFFIXED_USER_HOME: home, XDG_CONFIG_HO
 if (win) { delete env.HOME; delete env.CFFIXED_USER_HOME; }
 delete env.XDG_CONFIG_HOME;
 const running = () => {
-  if (win) return execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process AiTools -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.Path)" }`]).toString().split(/\r?\n/).filter((l) => l.includes(work));
+  if (win) return execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process AiTools -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.Path)" }; exit 0`]).toString().split(/\r?\n/).filter((l) => l.includes(work));
   return execFileSync('ps', ['-axww', '-o', 'pid=,command=']).toString().split('\n').filter((l) => l.includes(work) && /aitools|AiTools/.test(l.replace(work, '')) && !/bash -c|node /.test(l)).map((l) => l.trim());
 };
 const stop = async () => { for (const l of running()) try { process.kill(Number(l.split(' ')[0])); } catch { /* 已退出 */ } await until(() => !running().length, 10); };

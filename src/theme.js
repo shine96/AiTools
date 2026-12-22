@@ -9,22 +9,9 @@
   const sysDark = matchMedia('(prefers-color-scheme: dark)');
   const xmasOn = () => Date.now() < XMAS_END;
 
-  function snow(on) {
-    let box = document.getElementById('snow');
-    if (!on) { if (box) box.remove(); return; }
-    if (box || !document.body) return;
-    box = document.createElement('div'); box.id = 'snow'; box.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < 18; i++) {
-      const f = document.createElement('i'), size = 2 + (i % 3);
-      Object.assign(f.style, { left: ((i * 61.8) % 100) + '%', width: size + 'px', height: size + 'px', opacity: 0.18 + (i % 4) * 0.08,
-        animationDuration: 16 + (i * 7) % 13 + 's', animationDelay: -((i * 11) % 29) + 's' });
-      box.append(f);
-    }
-    document.body.prepend(box);
-  }
   function apply() {
     document.documentElement.dataset.theme = theme === 'auto' ? (sysDark.matches ? 'dark' : 'light') : theme;
-    snow(theme === 'xmas');
+    window.xmasScene(theme === 'xmas');
     for (const b of document.querySelectorAll('#themes button')) {
       const on = b.dataset.t === theme;
       b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1;

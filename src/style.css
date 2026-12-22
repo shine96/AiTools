@@ -399,7 +399,36 @@ label.sh-row input { margin-top: 2px; }
 :root[data-theme=xmas] .side-art circle { stroke: none; }
 :root[data-theme=xmas] .side-foot { margin-top: 0; }
 #snow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-#snow i { position: absolute; top: -8px; border-radius: 50%; background: #f2eee3; animation: snow linear infinite; }
+#snow .flake { position: absolute; top: -8px; border-radius: 50%; background: #f2eee3; animation: snow linear infinite; }
 @keyframes snow { 50% { transform: translate(14px, 50vh); } to { transform: translate(-6px, calc(100vh + 16px)); } }
+.stage { position: absolute; inset: 0 0 0 204px; overflow: hidden; }
+/* 圣诞老人：从顶部的空白处飞过，不经过文字和按钮 */
+.santa { position: absolute; top: -3px; left: 0; opacity: .9; animation: fly 48s linear 1.5s infinite both; }
+.santa svg { display: block; transform: scale(.88); animation: bob 2.4s ease-in-out infinite alternate; }
+@keyframes fly { from { transform: translateX(-180px); } 30%, to { transform: translateX(100vw); } }
+@keyframes bob { from { transform: scale(.88) translateY(-2px) rotate(-1.5deg); } to { transform: scale(.88) translateY(2px) rotate(1deg); } }
+/* 积雪慢慢变厚，铲雪车开过后清空。.pack 和 .lane 同步右移：.pack 裁掉铲过的部分，里面的 .hold 反向移动，让雪留在原地。
+   只用 transform 和 opacity，动画全部由显卡完成；用 clip-path、fill 或 steps() 会让 CPU 占用明显升高 */
+.pack, .hold, .drift, .lane { position: absolute; left: 0; bottom: 0; width: 100%; }
+.pack { height: 16px; overflow: hidden; animation: sweep 64s linear -40s infinite; }
+.hold { height: 100%; animation: hold 64s linear -40s infinite; }
+.drift { height: 100%; fill: #dfe6df; opacity: .85; transform-origin: bottom; animation: drift 64s linear -40s infinite; }
+.lane { bottom: -1px; height: 44px; animation: lane 64s linear -40s infinite; }
+@keyframes sweep { 0%, 78% { transform: translateX(0); } 96%, 100% { transform: translateX(112%); } }
+@keyframes hold { 0%, 78% { transform: translateX(0); } 96%, 100% { transform: translateX(-112%); } }
+@keyframes drift { 0% { transform: scaleY(0); } 78%, 100% { transform: scaleY(1); } }
+@keyframes lane { 0%, 77.2% { transform: translateX(-105%); } 78% { transform: translateX(-100%); } 96%, 100% { transform: translateX(12%); } }
+.plow { position: absolute; right: -4px; bottom: 0; }
+.plow svg { display: block; transform: scale(.8); transform-origin: right bottom; animation: rumble .16s linear infinite alternate; }
+@keyframes rumble { from { transform: scale(.8); } to { transform: scale(.8) translateY(-.7px); } }
+.plow .beacon { position: absolute; right: 33px; bottom: 31px; width: 4px; height: 3px; border-radius: 1px; background: #f0a742; animation: beacon .45s ease-in-out infinite alternate; }
+@keyframes beacon { from { opacity: 1; } to { opacity: .25; } }
+.spray i { position: absolute; right: -2px; bottom: 6px; width: 4px; height: 4px; border-radius: 50%; background: #f2eee3; animation: spray .7s ease-out infinite; }
+.spray i:nth-child(2) { animation-delay: -.14s; bottom: 10px; } .spray i:nth-child(3) { animation-delay: -.28s; bottom: 3px; } .spray i:nth-child(4) { animation-delay: -.42s; bottom: 12px; } .spray i:nth-child(5) { animation-delay: -.56s; }
+@keyframes spray { from { transform: none; opacity: .9; } to { transform: translate(20px, -16px) scale(.5); opacity: 0; } }
+#snow .red { fill: #d9534a; } #snow .white { fill: #f2eee3; } #snow .gold { fill: #e0ae52; } #snow .skin { fill: #f0c9a4; } #snow .sack { fill: #8a6a45; } #snow .steel { fill: #58706a; } #snow .glass { fill: #1b332a; }
+#snow .deer { fill: #a98058; } #snow .leg, #snow .horn, #snow .neck { fill: none; stroke: #a98058; stroke-width: 1.6; stroke-linecap: round; } #snow .neck { stroke-width: 4; } #snow .horn { stroke: #cdb48f; stroke-width: 1.1; }
+#snow .rein, #snow .gold-l, #snow .white-l, #snow .red-l, #snow .arm { fill: none; stroke-linecap: round; } #snow .rein { stroke: #e8c27a; stroke-width: .8; } #snow .gold-l { stroke: #e8c27a; stroke-width: 1.6; } #snow .white-l { stroke: #f2eee3; stroke-width: 2.2; } #snow .red-l { stroke: #d9534a; stroke-width: 3.2; } #snow .arm { stroke: #58706a; stroke-width: 2.4; }
+#snow .wheel { fill: #0a1310; stroke: #58706a; stroke-width: 1.4; } #snow .hub { fill: #9db0a4; }
 @media (max-height: 640px) { :root[data-theme=xmas] .side-art { visibility: hidden; height: 0; } }
 @media (prefers-reduced-motion: reduce) { #snow { display: none; } }

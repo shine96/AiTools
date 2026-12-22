@@ -7,7 +7,7 @@ Every release adds a `## version - date` section at the top of all three changel
 ## 1.16.0 - 2026-12-22
 
 - New: themes. Switch between **System**, **Light** and **Dark** in the bottom-left corner. The default follows your system; until now the app was always dark.
-- New: a **limited Christmas theme**, available until December 31. After that, the app goes back to your previous theme by itself. The falling snow is hidden if your system is set to reduce motion.
+- New: a **limited Christmas theme**, available until December 31. After that, the app goes back to your previous theme by itself. Snow falls and slowly piles up, a snowplow drives by to clear it, and Santa flies across the top in his sleigh. These animations are hidden if your system is set to reduce motion.
 - Improved: a redesigned, simpler interface. Extra borders, color blocks and gradients are gone in favor of white space and thin lines, and color is only used for warnings and status.
 - Improved: a new app icon and new icons throughout the interface. The macOS menu bar icon is now monochrome and adapts to a light or dark menu bar.
 

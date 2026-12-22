@@ -23,6 +23,7 @@ fn main() {
         "prsdiag" => printer_share::diagnose(&arg),
         "bsoddiag" => bsod::diagnose(),
         "webget" => updater::check(),
+        "swapscript" => { let g = |k: &str| std::path::PathBuf::from(util::str_of(&arg, k)); json!(quick::swap_script(999_999, &g("exe"), &g("new"), &g("old"), &g("state"), &g("err"), "1.2.3")) }
         // 会改动系统的操作：只在一次性的测试机器上运行
         c @ ("uninstall" | "delete" | "kill" | "release" | "repair" | "upgrade") => {
             assert!(std::env::var("AITOOLS_ALLOW_CHANGES").as_deref() == Ok("1"), "需要设置 AITOOLS_ALLOW_CHANGES=1");

@@ -145,29 +145,35 @@ fn relaunch() -> Result<(), String> {
 
 #[cfg(windows)]
 fn swap(gz: &Path, ver: &str, e: &Value, on: &dyn Fn(f64)) -> Result<(), String> {
-    use crate::winps::{encode, psq};
+    use crate::winps::encode;
     use std::os::windows::process::CommandExt;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (new, old) = (PathBuf::from(format!("{}.new", s(&exe))), PathBuf::from(format!("{}.old", s(&exe))));
     if let Err(e) = unpack(gz, &new, e, on) { let _ = std::fs::remove_file(&new); return Err(e); }
     write_json(&state_file(), &json!({ "version": ver, "ok": false }))?;
-    let (x, n, o, st, er) = (psq(&s(&exe)), psq(&s(&new)), psq(&s(&old)), psq(&s(&state_file())), psq(&s(&crate::updater::error_file())));
-    let script = [
-        format!("Wait-Process -Id {} -ErrorAction SilentlyContinue", std::process::id()),
-        "function Mv($a, $b) { for ($i = 0; $i -lt 40; $i++) { try { Move-Item -LiteralPath $a -Destination $b -Force -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 250 } }; return $false }".into(),
-        format!("function Good {{ try {{ (Get-Content -LiteralPath {st} -Raw -ErrorAction Stop) -match '\"ok\":true' }} catch {{ $false }} }}"),
-        format!("if (-not (Mv {x} {o})) {{ Remove-Item -LiteralPath {n} -Force -ErrorAction SilentlyContinue; Set-Content -LiteralPath {er} -Value '旧版本的文件被占用，无法替换' -Encoding UTF8; Start-Process -FilePath {x}; exit }}"),
-        format!("if (-not (Mv {n} {x})) {{ [void](Mv {o} {x}); Set-Content -LiteralPath {er} -Value '无法写入新版本的文件，已保留旧版本' -Encoding UTF8; Start-Process -FilePath {x}; exit }}"),
-        format!("$p = $null; try {{ $p = Start-Process -FilePath {x} -PassThru -ErrorAction Stop }} catch {{ }}"),
-        // 等界面打开；进程提前退出说明新版本不能用，换回旧文件
-        "for ($i = 0; $i -lt 180 -and -not (Good); $i++) { if (-not $p -or $p.HasExited) { break }; Start-Sleep -Milliseconds 500 }".into(),
-        format!("if (-not (Good) -and (-not $p -or $p.HasExited)) {{ [void](Mv {o} {x}); Set-Content -LiteralPath {st} -Value '{{\"failed\":\"{ver}\"}}' -Encoding ASCII; Set-Content -LiteralPath {er} -Value '新版本没能启动，已恢复到原来的版本' -Encoding UTF8; Start-Process -FilePath {x}; exit }}"),
-        format!("if (Good) {{ Remove-Item -LiteralPath {o} -Force -ErrorAction SilentlyContinue"),
-        // 「已安装的应用」里显示的版本号
-        format!("Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object {{ $v = Get-ItemProperty -LiteralPath $_.PSPath; if ($v.DisplayIcon -and $v.DisplayIcon.Trim('\"').StartsWith({x}, 'OrdinalIgnoreCase')) {{ $d = $v.DisplayVersion; Set-ItemProperty -LiteralPath $_.PSPath -Name DisplayVersion -Value '{ver}'; if ($d -and $v.DisplayName) {{ Set-ItemProperty -LiteralPath $_.PSPath -Name DisplayName -Value $v.DisplayName.Replace($d, '{ver}') }} }} }} }}"),
-    ].join("\n");
+    let script = swap_script(std::process::id(), &exe, &new, &old, &state_file(), &crate::updater::error_file(), ver);
     std::process::Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-EncodedCommand", &encode(&script)])
         .creation_flags(0x0800_0000 | 0x200).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+/// 替换脚本：等旧程序退出 → 换文件 → 启动 → 打不开界面就换回来
+/// 函数名不能和 PowerShell 的别名相同（如 mv、cp）：别名优先于函数
+pub fn swap_script(pid: u32, exe: &Path, new: &Path, old: &Path, state: &Path, err: &Path, ver: &str) -> String {
+    use crate::winps::psq;
+    let (x, n, o, st, er) = (psq(&s(exe)), psq(&s(new)), psq(&s(old)), psq(&s(state)), psq(&s(err)));
+    [
+        format!("Wait-Process -Id {pid} -ErrorAction SilentlyContinue"),
+        "function Move-WithRetry($a, $b) { for ($i = 0; $i -lt 40; $i++) { try { Move-Item -LiteralPath $a -Destination $b -Force -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 250 } }; return $false }".into(),
+        format!("function Test-Good {{ try {{ (Get-Content -LiteralPath {st} -Raw -ErrorAction Stop) -match '\"ok\":true' }} catch {{ $false }} }}"),
+        format!("if (-not (Move-WithRetry {x} {o})) {{ Remove-Item -LiteralPath {n} -Force -ErrorAction SilentlyContinue; Set-Content -LiteralPath {er} -Value '旧版本的文件被占用，无法替换' -Encoding UTF8; Start-Process -FilePath {x}; exit }}"),
+        format!("if (-not (Move-WithRetry {n} {x})) {{ [void](Move-WithRetry {o} {x}); Set-Content -LiteralPath {er} -Value '无法写入新版本的文件，已保留旧版本' -Encoding UTF8; Start-Process -FilePath {x}; exit }}"),
+        format!("$p = $null; try {{ $p = Start-Process -FilePath {x} -PassThru -ErrorAction Stop }} catch {{ }}"),
+        // 等界面打开；进程提前退出说明新版本不能用，换回旧文件
+        "for ($i = 0; $i -lt 180 -and -not (Test-Good); $i++) { if (-not $p -or $p.HasExited) { break }; Start-Sleep -Milliseconds 500 }".into(),
+        format!("if (-not (Test-Good) -and (-not $p -or $p.HasExited)) {{ [void](Move-WithRetry {o} {x}); Set-Content -LiteralPath {st} -Value '{{\"failed\":\"{ver}\"}}' -Encoding ASCII; Set-Content -LiteralPath {er} -Value '新版本没能启动，已恢复到原来的版本' -Encoding UTF8; Start-Process -FilePath {x}; exit }}"),
+        format!("if (Test-Good) {{ Remove-Item -LiteralPath {o} -Force -ErrorAction SilentlyContinue"),
+        // 「已安装的应用」里显示的版本号
+        format!("Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object {{ $v = Get-ItemProperty -LiteralPath $_.PSPath; if ($v.DisplayIcon -and $v.DisplayIcon.Trim('\"').StartsWith({x}, 'OrdinalIgnoreCase')) {{ $d = $v.DisplayVersion; Set-ItemProperty -LiteralPath $_.PSPath -Name DisplayVersion -Value '{ver}'; if ($d -and $v.DisplayName) {{ Set-ItemProperty -LiteralPath $_.PSPath -Name DisplayName -Value $v.DisplayName.Replace($d, '{ver}') }} }} }} }}"),
+    ].join("\n")
 }
 
 // ---------------- 启动 ----------------

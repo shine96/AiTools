@@ -88,7 +88,10 @@ const state = () => json(path.join(data, 'quick/state.json'));
     const pid = running().find((l) => l.includes('quick/1.90.1'))?.split(' ')[0];
     const libs = [...new Set(fs.readFileSync(`/proc/${pid}/maps`, 'utf8').split('\n').filter((l) => /libwebkit2gtk|libgtk-3/.test(l)).map((l) => l.replace(/^.*?\//, '/')))];
     check('使用 AppImage 自带的界面组件', libs.length && libs.every((l) => l.startsWith(work)), libs.join(' '));
-    check('库路径没有传给子进程', !fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes('AITOOLS_OLD_LD=/'));
+    // /proc/<pid>/environ 只反映启动时的环境，所以检查它启动的子进程（如 WebKitWebProcess）
+    const kids = execFileSync('ps', ['-o', 'pid=', '--ppid', pid]).toString().trim().split(/\s+/).filter(Boolean);
+    const envs = kids.map((k) => { try { return fs.readFileSync(`/proc/${k}/environ`, 'utf8'); } catch { return ''; } }).filter(Boolean);
+    check('库路径没有传给子进程', envs.length > 0 && envs.every((e) => !e.includes('AITOOLS_OLD_LD=')), `${envs.length} 个子进程`);
   }
   await stop();
 

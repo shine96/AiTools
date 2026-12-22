@@ -25,13 +25,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 'Windows x64 portable',          os: windows-latest, id: win-x64,   args: '--win portable --x64' }
-          # Electron 44 起不再提供 32 位 Windows 版本，x86 使用最后一个支持的 Electron 43
-          - { name: 'Windows x86 (32-bit) portable', os: windows-latest, id: win-ia32,  args: '--win portable --ia32 -c.electronVersion=43.8.13' }
-          - { name: 'Windows ARM64 portable',        os: windows-latest, id: win-arm64, args: '--win portable --arm64' }
-          - { name: 'macOS Universal dmg',           os: macos-latest,   id: mac-universal, args: '--mac dmg --universal' }
-          - { name: 'Linux x64 AppImage',            os: ubuntu-latest,  id: linux-x64,   args: '--linux AppImage --x64' }
-          - { name: 'Linux ARM64 AppImage',          os: ubuntu-latest,  id: linux-arm64, args: '--linux AppImage --arm64' }
+          - { name: 'Windows x64 portable',          os: windows-latest,   id: win-x64,       args: 'win x64 portable',        target: x86_64-pc-windows-msvc }
+          - { name: 'Windows x86 (32-bit) portable', os: windows-latest,   id: win-ia32,      args: 'win ia32 portable',       target: i686-pc-windows-msvc }
+          - { name: 'Windows ARM64 portable',        os: windows-latest,   id: win-arm64,     args: 'win arm64 portable',      target: aarch64-pc-windows-msvc }
+          - { name: 'macOS Universal dmg',           os: macos-latest,     id: mac-universal, args: 'mac universal dmg',       target: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+          - { name: 'Linux x64 AppImage',            os: ubuntu-22.04,     id: linux-x64,     args: 'linux x64 AppImage',      target: x86_64-unknown-linux-gnu }
+          - { name: 'Linux ARM64 AppImage',          os: ubuntu-22.04-arm, id: linux-arm64,   args: 'linux arm64 AppImage',    target: aarch64-unknown-linux-gnu }
     env:
       # 未配置签名证书：关闭证书自动查找，macOS 使用 ad-hoc 签名
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -43,6 +42,14 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Install Rust
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable && rustup target add $(echo "${{ matrix.target }}" | tr ',' ' ')
+
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils file
+
       - name: Install dependencies
         run: npm ci
 
@@ -53,12 +60,9 @@ jobs:
           TAG: ${{ inputs.release_tag }}
         run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
 
-      - name: Write shell fingerprint
-        run: node scripts/hot.js shell
-
       - name: Build ${{ matrix.name }}
         shell: bash
-        run: npx electron-builder ${{ matrix.args }} --publish never
+        run: node scripts/rust-dist.js ${{ matrix.args }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

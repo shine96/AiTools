@@ -17,4 +17,5 @@
 - **macOS**：把应用拖进「应用程序」后，如果提示「已损坏」或「无法验证开发者」，在终端运行：
   `xattr -cr "/Applications/AiTools.app"`
   然后再打开；也可以在「系统设置 → 隐私与安全性」里点「仍要打开」。
-- **Linux**：deb 包用 `sudo apt install ./AiTools-*.deb` 安装；AppImage 先 `chmod +x` 再运行，Ubuntu 24.04 及以上如果打不开，可以加 `--no-sandbox` 启动或改用 deb 包。
+- **Linux**：deb 包用 `sudo apt install ./AiTools-*.deb` 安装；AppImage 先 `chmod +x` 再运行，打不开时改用 deb 包。需要 Ubuntu 22.04、Debian 12 或同等的较新系统；较旧的系统请使用 [v1.13.1](https://github.com/shine96/AiTools/releases/tag/v1.13.1)，不要更新。
+- **Windows 界面组件**：界面需要微软的 WebView2（Windows 11 自带）。没有安装时，AiTools 会询问后自动下载安装。

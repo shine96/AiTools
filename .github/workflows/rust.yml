@@ -1,23 +1,36 @@
 # Rust 版：编译、打包，并在各系统上检查能否从已发布的 Electron 版升级上来、功能结果是否与 JS 版一致
-# 推送到 rust-tauri 分支时运行；只编译和测试，不发布
-name: Rust Build
+# - 改动代码（推送到 main 或 rust-tauri）、手动运行：编译并测试，安装包的版本号是 1.99.0，不要当正式版使用
+# - 正式发布时由 release.yml 调用，用标签里的版本号编译，升级测试通过才会发布
+name: Build & Test
 
 on:
   workflow_dispatch:
   push:
-    branches: [rust-tauri]
+    branches: [main, rust-tauri]
+    paths:
+      - 'src-tauri/**'
+      - 'renderer/**'
+      - 'scripts/**'
+      - 'build/**'
+      - '.github/workflows/**'
+  workflow_call:
+    inputs:
+      version:
+        description: '正式发布的版本号；留空时用测试版本号'
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-${{ github.ref }}
+  group: build-test-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   CSC_IDENTITY_AUTO_DISCOVERY: 'false'
   OLD_VERSION: '1.13.1'
-  NEW_VERSION: '1.99.0' # 只用于测试，比已发布的版本都新
+  NEW_VERSION: ${{ inputs.version || '1.99.0' }}
 
 jobs:
   build:
@@ -61,8 +74,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Set test version
-        run: npm version ${{ env.NEW_VERSION }} --no-git-tag-version
+      - name: Set version
+        run: npm version ${{ env.NEW_VERSION }} --no-git-tag-version --allow-same-version
 
       - name: Build and package
         shell: bash
@@ -96,7 +109,7 @@ jobs:
         run: scripts/ci-log.sh upgrade xvfb-run -a -s '-screen 0 1280x860x24' dbus-run-session scripts/ci-linux-upgrade.sh $OLD_VERSION $NEW_VERSION ${{ matrix.deb }} ${{ matrix.img }} shots
 
       - name: Compare with the JS version
-        if: always() && (matrix.arch == 'x64' || matrix.platform == 'mac')
+        if: "!cancelled() && !inputs.version && (matrix.arch == 'x64' || matrix.platform == 'mac')"
         shell: bash
         run: |
           (cd src-tauri && ../scripts/ci-log.sh example cargo build --example call)
@@ -104,7 +117,7 @@ jobs:
 
       # 真实卸载、结束进程、修复等会改动系统的功能，只在这台一次性的机器上测试
       - name: Try uninstall, kill, memory release and repair (Windows)
-        if: always() && matrix.platform == 'win' && matrix.arch == 'x64'
+        if: "!cancelled() && !inputs.version && matrix.platform == 'win' && matrix.arch == 'x64'"
         shell: bash
         env:
           AITOOLS_ALLOW_CHANGES: '1'
@@ -123,3 +136,19 @@ jobs:
           name: shots-${{ matrix.platform }}-${{ matrix.arch }}
           path: shots
           if-no-files-found: ignore
+
+  files:
+    name: Check release files
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: rust-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Check that all 14 files are there
+        run: node scripts/check-assets.js "$NEW_VERSION" artifacts

@@ -1,17 +1,21 @@
 #!/bin/bash
 # 把 Rust 程序打包成 AiTools.app（ad-hoc 签名）
-# 用法：scripts/rust-mac-app.sh <x64|arm64> <输出目录>
+# 用法：scripts/rust-mac-app.sh <x64|arm64|universal> <输出目录>
 # 应用名、应用 ID 与 Electron 版相同，旧版可以直接升级上来
 set -euo pipefail
 cd "$(dirname "$0")/.."
 arch=$1; out=$2
-case $arch in x64) target=x86_64-apple-darwin ;; arm64) target=aarch64-apple-darwin ;; *) echo "未知架构 ${arch}"; exit 1 ;; esac
+case $arch in x64) targets=x86_64-apple-darwin ;; arm64) targets=aarch64-apple-darwin ;; universal) targets='x86_64-apple-darwin aarch64-apple-darwin' ;; *) echo "未知架构 ${arch}"; exit 1 ;; esac
 version=$(node -p "require('./package.json').version")
 export MACOSX_DEPLOYMENT_TARGET=11.0
-(cd src-tauri && cargo build --release --bin aitools --features tauri/custom-protocol --target "$target")
+bins=()
+for target in $targets; do
+  (cd src-tauri && cargo build --release --bin aitools --features tauri/custom-protocol --target "$target")
+  bins+=("src-tauri/target/$target/release/aitools")
+done
 app="$out/AiTools.app"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "src-tauri/target/$target/release/aitools" "$app/Contents/MacOS/AiTools"
+lipo -create "${bins[@]}" -output "$app/Contents/MacOS/AiTools"
 set=$(mktemp -d)/icon.iconset; mkdir -p "$set"
 for n in 16 32 128 256 512; do
   sips -z $n $n build/icon.png --out "$set/icon_${n}x${n}.png" >/dev/null

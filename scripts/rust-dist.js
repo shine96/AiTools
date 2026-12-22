@@ -1,5 +1,5 @@
 // 编译 Rust 版并打包
-// 用法：node scripts/rust-dist.js <win|mac|linux> <x64|ia32|arm64> [目标格式…]
+// 用法：node scripts/rust-dist.js <win|mac|linux> <x64|ia32|arm64|universal> [目标格式…]（universal 只用于 mac）
 //
 // 安装包仍由 electron-builder 生成（--prepackaged：只打包，不放入 Electron），这样应用 ID、安装位置、
 // 安装参数、文件名都和 Electron 版相同，旧版本可以在应用内直接升级上来。
@@ -12,7 +12,7 @@ const pkg = require('../package.json');
 const [platform, arch, ...only] = process.argv.slice(2);
 const TRIPLE = {
   win: { x64: 'x86_64-pc-windows-msvc', ia32: 'i686-pc-windows-msvc', arm64: 'aarch64-pc-windows-msvc' },
-  mac: { x64: 'x86_64-apple-darwin', arm64: 'aarch64-apple-darwin' },
+  mac: { x64: 'x86_64-apple-darwin', arm64: 'aarch64-apple-darwin', universal: 'universal' },
   linux: { x64: 'x86_64-unknown-linux-gnu', arm64: 'aarch64-unknown-linux-gnu' },
 }[platform]?.[arch];
 if (!TRIPLE) { console.error('用法：node scripts/rust-dist.js <win|mac|linux> <x64|ia32|arm64> [目标格式…]'); process.exit(1); }

@@ -107,6 +107,7 @@ AiTools 会找出这些文件，说明每一项是什么，由你决定删哪些
   - 在弹窗里直接点「运行」。
   - 右键安装包，选「属性」，在「常规」页底部勾上「解除锁定」，点「确定」，再重新运行。也可以在 PowerShell 里运行 `Unblock-File .\AiTools-<版本>-win-x64-setup.exe`，效果一样。
   - 关掉代理或 VPN，再打开安装包。
+- **Windows**：界面使用微软的 WebView2（Windows 11 自带）。没有安装时，AiTools 会询问后自动下载安装。
 - **macOS**：如果提示应用「已损坏」或「来自身份不明的开发者」，在终端运行下面这条命令，然后重新打开：
 
   ```bash
@@ -117,6 +118,7 @@ AiTools 会找出这些文件，说明每一项是什么，由你决定删哪些
 
 ### Linux
 
+- 需要 Ubuntu 22.04、Debian 12 或同等的较新系统。系统较旧的话，请使用 [v1.13.1](https://github.com/shine96/AiTools/releases/tag/v1.13.1)，不要更新。
 - **deb**（Debian、Ubuntu、Linux Mint、深度 Deepin、统信 UOS 等）：用 `sudo apt install ./AiTools-<版本>-linux-amd64.deb` 安装，然后在应用菜单里打开 **AiTools**。
 - **AppImage**（任意发行版）：加上可执行权限后直接运行。AppImage 版可以在应用内自动更新。
 
@@ -125,7 +127,7 @@ AiTools 会找出这些文件，说明每一项是什么，由你决定删哪些
   ./AiTools-<版本>-linux-x86_64.AppImage
   ```
 
-- 如果在 Ubuntu 24.04 及以上版本中 AppImage 打不开、并提示 sandbox，请改用 deb 包，或加上 `--no-sandbox` 参数启动。较老的系统可能还需要安装 `libfuse2`（`sudo apt install libfuse2`）。
+- 如果 AppImage 打不开，请改用 deb 包。有些系统还需要安装 `libfuse2`（`sudo apt install libfuse2`）。
 - 卸载软件包、释放内存、添加打印机等会改动系统的操作，会通过系统的授权窗口（polkit）请你输入密码。
 - Linux 上：
   - 软件管理列出应用菜单中的应用，包括 deb / rpm / pacman 软件包、Flatpak、Snap 和 AppImage。
@@ -236,7 +238,6 @@ AiTools 会在 Windows 任务栏右下角的通知区域（可能在 ^ 里）、
 
 - 点「立即更新」：AiTools 会自动下载适合你的系统和芯片的安装包，并显示下载进度，随时可以取消。下载完会校验文件的 SHA-256，然后自动安装并重新打开。
   - macOS 上需要应用放在「应用程序」文件夹里才能自动安装。否则按钮会变成「前往下载」，改为在浏览器中下载。
-  - **快速更新**：新版本只改了应用代码时，只下载约 500 KB 的更新包，不用重新安装，应用会自动重启。更新包带数字签名，通过镜像站下载也无法被篡改。新版本无法正常启动时会自动恢复到原来的版本。需要更换 Electron 等情况下会自动改用安装包。
 - 点「稍后」：关闭弹窗。窗口右上角会保留一个「新版本」小提示，点它可以再次打开更新窗口。
 - 想手动检查，点左下角的「检查更新」。
 - 连不上 GitHub：在左下角的「更新源」下拉框中选择。「自动」（默认）先连 GitHub，连不上时改用镜像站 `https://gh-proxy.com/`；「仅 GitHub」不使用镜像站；「镜像站」始终通过 gh-proxy.com 检查和下载；「自定义镜像站」会在下方显示输入框，填入镜像地址后点「保存」或按回车。镜像地址会加在 GitHub 链接前面使用，同类镜像站都可以。下载的安装包仍会校验 SHA-256。

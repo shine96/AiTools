@@ -107,6 +107,7 @@ The builds are not signed with a paid developer certificate, so the system may w
   - Click **Run** in that dialog.
   - Right-click the installer, choose **Properties**, tick **Unblock** at the bottom of the **General** tab, click **OK**, then run it again. In PowerShell, `Unblock-File .\AiTools-<ver>-win-x64-setup.exe` does the same.
   - Turn off the proxy or VPN and open the installer again.
+- **Windows:** the interface uses Microsoft's WebView2, which is included in Windows 11. If it is missing, AiTools asks first and then downloads and installs it.
 - **macOS:** if the app is reported as "damaged" or "from an unidentified developer", run this command and then open the app again:
 
   ```bash
@@ -117,6 +118,7 @@ The builds are not signed with a paid developer certificate, so the system may w
 
 ### Linux
 
+- AiTools needs Ubuntu 22.04, Debian 12 or a similarly recent system. On an older system, use [v1.13.1](https://github.com/shine96/AiTools/releases/tag/v1.13.1) and don't update.
 - **deb** (Debian, Ubuntu, Linux Mint, deepin, UOS and others): install it with `sudo apt install ./AiTools-<ver>-linux-amd64.deb`, then open **AiTools** from the app menu.
 - **AppImage** (any distribution): make it executable and run it. The AppImage version updates itself in the app.
 
@@ -125,7 +127,7 @@ The builds are not signed with a paid developer certificate, so the system may w
   ./AiTools-<ver>-linux-x86_64.AppImage
   ```
 
-- If the AppImage doesn't start on Ubuntu 24.04 or later and mentions the sandbox, use the deb package, or start it with `--no-sandbox`. Older systems may also need `libfuse2` (`sudo apt install libfuse2`).
+- If the AppImage doesn't start, use the deb package. Some systems also need `libfuse2` (`sudo apt install libfuse2`).
 - Actions that change the system (uninstalling packages, freeing memory, adding printers) ask for your password through the system's authorization window (polkit).
 - On Linux:
   - The software manager lists the apps in your app menu: deb, rpm and pacman packages, Flatpak, Snap and AppImage.
@@ -237,7 +239,6 @@ AiTools shows an icon in the Windows notification area (it may be under the ^ ar
 AiTools checks GitHub for a new version each time it starts. When one is found, it shows the version number and the changelog.
 
 - Click **Update Now**. AiTools downloads the right package for your system and chip, showing the progress. You can cancel the download at any time. The file's SHA-256 checksum is verified. The app then installs the update and reopens by itself.
-  - **Quick updates**: when a new version only changes the app's code, only an update package of about 500 KB is downloaded. Nothing is reinstalled, and the app restarts by itself. The package is digitally signed, so it can't be tampered with, even through a mirror. If the new version can't start, the app goes back to the previous one by itself. When a version needs a new Electron or similar, the full installer is used instead.
   - On macOS this works when the app is in your **Applications** folder. If it isn't, the button changes to **Go to Download** and opens the download in your browser.
 - Click **Later** to dismiss the window. A small **New version** badge then stays at the top right of the window; click it to open the update window again.
 - To check by hand, click **Check for Updates** at the bottom left.

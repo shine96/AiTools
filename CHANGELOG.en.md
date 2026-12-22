@@ -4,6 +4,19 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.14.0 - 2026-12-22
+
+- **Linux users, read this first:** from this version on, Linux needs Ubuntu 22.04, Debian 12 or a similarly recent system. On an older system, stay on v1.13.1 and don't update, because the new version won't start.
+- Improved: the app has been rewritten in Rust and no longer ships a whole browser (Electron), so the downloads are much smaller. The interface and features are the same.
+  - The Windows x64 installer goes from about 122 MB to about 4 MB, and the macOS download from about 118 MB to about 5 MB. The Linux deb package is about 5 MB. The AppImage has to include the interface components, so it is about 80 MB.
+  - You can update from older versions inside the app, and your settings are kept. If you installed the deb package, download and install the new deb.
+  - After a successful update, the browser caches left by the old version are removed automatically.
+- Changed: on Windows, the interface uses Microsoft's WebView2, which is included in Windows 11. If it is missing, the app asks first and then downloads and installs it.
+- Changed: quick updates are gone. Every update now downloads the full package.
+- Changed: in **Software**, the grouping choice and folded groups go back to the defaults, so you need to set them once more.
+- Fixed: on Linux, hardware info showed only a network card's interface name. It now shows the maker and model.
+- Fixed: on Windows, app sizes counted cloud-only files (such as OneDrive) and compressed files at their full size. They now count only the space actually used.
+
 ## 1.13.1 - 2026-12-18
 
 - Improved: this is the first version delivered as a quick update. Updating from v1.13.0 downloads only about 500 KB, with nothing to reinstall. There are no feature changes in this version.

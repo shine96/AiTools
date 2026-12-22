@@ -1,6 +1,6 @@
 #!/bin/bash
 # 运行命令，并把输出的最后一部分写成 GitHub 提示（不登录也能看到）
-# 用法：ci-log.sh <名称> <命令…>
+# 用法：log.sh <名称> <命令…>
 name=$1; shift
 log=$(mktemp)
 "$@" 2>&1 | tee "$log"; code=${PIPESTATUS[0]}

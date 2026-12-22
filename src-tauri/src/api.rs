@@ -1,4 +1,4 @@
-//! 界面调用的全部功能（对应 Electron 版 main.js 里的 ipcMain.handle）
+//! 界面调用的全部功能（界面通过 shim.js 里的 window.api 调用）
 use crate::{appcategory, apps, bsod, leftovers_win, printer_share, printers, sysfix, diskhealth, hardware, junk, memory, updater, util::*};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -199,7 +199,7 @@ fn dispatch(app: &AppHandle, ch: &str, a: Value) -> R {
         "update:getSource" => updater::get_source(),
         "update:setSource" => updater::set_source(&a),
         "tray:notify" => { crate::tray::notify_hidden(app, str_of(&a, "title"), str_of(&a, "body")); Value::Null }
-        _ => return Err(format!("这个功能还没有移植到新版本：{ch}")),
+        _ => return Err(format!("未知的功能：{ch}")),
     })
 }
 

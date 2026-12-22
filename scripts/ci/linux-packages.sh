@@ -1,7 +1,7 @@
 #!/bin/bash
 # 在各发行版的容器里检查软件包：安装 → 启动界面 → 覆盖安装 → 卸载
-# 用法：ci-linux-pkg.sh <版本> <amd64|arm64>          在主机上运行，同时启动各个容器
-#       ci-linux-pkg.sh inside <deb|rpm|zypper|pacman> <文件>   在容器里运行
+# 用法：linux-packages.sh <版本> <amd64|arm64>          在主机上运行，同时启动各个容器
+#       linux-packages.sh inside <deb|rpm|zypper|pacman> <文件>   在容器里运行
 set -uo pipefail
 if [ "$1" != inside ]; then
   ver=$1; r=x86_64; [ "$2" = arm64 ] && r=aarch64
@@ -10,7 +10,7 @@ if [ "$1" != inside ]; then
   tmp=$(mktemp -d); n=0
   for x in $list; do
     IFS='|' read -r image kind file <<< "$x"; n=$((n + 1))
-    ( timeout 900 docker run --rm -v "$PWD:/w:ro" "$image" bash /w/scripts/ci-linux-pkg.sh inside "$kind" "/w/dist/AiTools-$ver-$file" > "$tmp/$n" 2>&1; echo $? > "$tmp/$n.rc"; echo "$image" > "$tmp/$n.name" ) &
+    ( timeout 900 docker run --rm -v "$PWD:/w:ro" "$image" bash /w/scripts/ci/linux-packages.sh inside "$kind" "/w/dist/AiTools-$ver-$file" > "$tmp/$n" 2>&1; echo $? > "$tmp/$n.rc"; echo "$image" > "$tmp/$n.name" ) &
   done
   wait; bad=0
   for i in $(seq $n); do

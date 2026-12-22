@@ -4,42 +4,24 @@
   "version": "1.15.0",
   "description": "清理 AI Agent 工具产生的无用文件，扫描并一键卸载已安装软件（macOS / Windows / Linux）",
   "quickShell": 1,
-  "main": "boot.js",
   "scripts": {
-    "start": "electron .",
-    "check": "node scripts/selftest.js",
-    "dist:mac": "node scripts/rust-dist.js mac x64 && node scripts/rust-dist.js mac arm64",
-    "dist:win": "node scripts/rust-dist.js win x64 && node scripts/rust-dist.js win ia32 && node scripts/rust-dist.js win arm64"
+    "start": "cargo run --manifest-path src-tauri/Cargo.toml",
+    "check": "cargo build --manifest-path src-tauri/Cargo.toml --example call && node scripts/ci/smoke.js src-tauri/target/debug/examples/call",
+    "dist:mac": "node scripts/dist.js mac x64 && node scripts/dist.js mac arm64",
+    "dist:win": "node scripts/dist.js win x64 && node scripts/dist.js win ia32 && node scripts/dist.js win arm64",
+    "dist:linux": "node scripts/dist.js linux x64"
   },
   "license": "Apache-2.0",
   "build": {
     "appId": "com.local.aicleaner",
     "productName": "AiTools",
-    "files": [
-      "boot.js",
-      "shell.json",
-      "main.js",
-      "preload.js",
-      "src/**/*",
-      "renderer/**/*",
-      "build/icon.png"
-    ],
     "mac": {
       "category": "public.app-category.utilities",
       "target": [
         "dmg",
         "zip"
       ],
-      "artifactName": "AiTools-${version}-mac-${arch}.${ext}",
-      "extendInfo": {
-        "NSLocalNetworkUsageDescription": "AiTools scans your local network to find and add network printers.",
-        "NSBonjourServices": [
-          "_ipp._tcp",
-          "_ipps._tcp",
-          "_pdl-datastream._tcp",
-          "_printer._tcp"
-        ]
-      }
+      "artifactName": "AiTools-${version}-mac-${arch}.${ext}"
     },
     "linux": {
       "target": [
@@ -66,9 +48,6 @@
       ],
       "artifactName": "AiTools-${version}-linux-${arch}.${ext}"
     },
-    "appImage": {
-      "artifactName": "AiTools-${version}-linux-${arch}.${ext}"
-    },
     "win": {
       "target": [
         "nsis",
@@ -82,19 +61,19 @@
       "artifactName": "AiTools-${version}-win-${arch}-setup.${ext}"
     },
     "directories": {
-      "buildResources": "build"
+      "buildResources": "packaging"
     },
-    "icon": "build/icon.png",
+    "icon": "packaging/icon.png",
     "publish": null,
     "portable": {
       "artifactName": "AiTools-${version}-win-${arch}-portable.${ext}"
     },
     "dmg": {
       "artifactName": "AiTools-${version}-mac-${arch}.${ext}"
-    }
+    },
+    "electronVersion": "45.6.0"
   },
   "devDependencies": {
-    "electron": "^45.6.0",
     "electron-builder": "^26.18.0"
   },
   "author": "shine96",
@@ -102,5 +81,6 @@
     "type": "git",
     "url": "https://github.com/shine96/AiTools.git"
   },
-  "homepage": "https://github.com/shine96/AiTools"
+  "homepage": "https://github.com/shine96/AiTools",
+  "private": true
 }

@@ -1,7 +1,7 @@
 // 快速更新包（说明见 src-tauri/src/quick.rs）
 //   node scripts/quick.js sign <版本号> <目录>
 //     为目录里的 AiTools-<版本>-quick-*.gz 生成带签名的 AiTools-<版本>-quick.json；签名私钥取自环境变量 HOT_UPDATE_KEY（PEM）
-// 程序包本身由 rust-dist.js 在各系统上打包时生成
+// 程序包本身由 dist.js 在各系统上打包时生成
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');

@@ -1,6 +1,6 @@
 #!/bin/bash
 # 在一次性的 Linux 测试机上运行：安装已发布的 Electron 版 deb，再安装新版 deb，检查能否平滑升级；并检查 AppImage 能否启动
-# 用法：ci-linux-upgrade.sh <旧版本> <新版本> <deb 架构 amd64|arm64> <AppImage 架构 x86_64|arm64> <输出目录>
+# 用法：linux-upgrade.sh <旧版本> <新版本> <deb 架构 amd64|arm64> <AppImage 架构 x86_64|arm64> <输出目录>
 set -uo pipefail
 old=$1; new=$2; deb=$3; img=$4; out=$5; bad=0
 mkdir -p "$out"

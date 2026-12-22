@@ -1,4 +1,4 @@
-//! 软件分类。规则表在 assets/categories.json（从原来的 src/appcategory.js 导出）
+//! 软件分类。规则表在 assets/categories.json
 //! 判断顺序：例外 → AI / 运行库 / 驱动等强特征 → 应用自己声明的类别 → 名称关键字 → 发行商 → 系统 / 其它
 use crate::util::str_of;
 use regex::Regex;

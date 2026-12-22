@@ -28,7 +28,7 @@ Check '旧版已启动' (WaitFor { Get-Process AiTools -ErrorAction SilentlyCont
 Start-Sleep 5; Shot '1-old'
 [IO.File]::WriteAllText("$data\update-settings.json", '{"source":"github","mirror":""}')
 Pending $OldVersion
-# 与旧版 src/updater.js 相同：启动安装包，然后退出自己
+# 与旧版应用内更新相同：启动安装包，然后退出自己
 Start-Process $Setup -ArgumentList '--updated', '--force-run', '/currentuser'
 Start-Sleep 1
 Get-Process AiTools -ErrorAction SilentlyContinue | Stop-Process -Force

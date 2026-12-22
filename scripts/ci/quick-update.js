@@ -1,11 +1,11 @@
 // 快速更新的完整测试：编译 1.90.0 和 1.90.1 两个开发版，用本地的假更新服务器走一遍 检查 → 下载 → 替换 → 重新打开，
 // 再测试新版本无法启动时能否恢复、说明文件被篡改时能否拒绝
-// 用法：node scripts/quick-e2e.js [AppImage]   会真的启动应用；Windows 上使用真实的数据目录，只在一次性的测试机上运行
+// 用法：node scripts/ci/quick-update.js [AppImage]   会真的启动应用；Windows 上使用真实的数据目录，只在一次性的测试机上运行
 //   Linux 上加 AppImage：把开发版打成 AppImage 再测试（检查新程序用的是 AppImage 自带的界面组件）
 const { execFileSync, spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto');
-const quick = require('./quick');
-const ROOT = path.join(__dirname, '..'), win = process.platform === 'win32', linux = process.platform === 'linux';
+const quick = require('../quick');
+const ROOT = path.join(__dirname, '../..'), win = process.platform === 'win32', linux = process.platform === 'linux';
 const image = process.argv[2] === 'AppImage';
 const target = `${win ? 'win' : linux ? 'linux' : 'mac'}-${process.arch}`;
 // Windows 的临时目录可能是短路径（RUNNER~1），换成完整路径才能与进程路径比较

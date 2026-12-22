@@ -52,7 +52,7 @@ jobs:
       - name: Build
         env:
           TARGETS: ${{ inputs.targets || 'AppImage deb rpm pacman' }}
-        run: node scripts/rust-dist.js linux ${{ matrix.arch }} $TARGETS
+        run: node scripts/dist.js linux ${{ matrix.arch }} $TARGETS
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7

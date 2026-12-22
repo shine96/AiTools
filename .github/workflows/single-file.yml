@@ -62,7 +62,7 @@ jobs:
 
       - name: Build ${{ matrix.name }}
         shell: bash
-        run: node scripts/rust-dist.js ${{ matrix.args }}
+        run: node scripts/dist.js ${{ matrix.args }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

@@ -1,8 +1,8 @@
-// 编译 Rust 版并打包
-// 用法：node scripts/rust-dist.js <win|mac|linux> <x64|ia32|arm64|universal> [目标格式…]（universal 只用于 mac）
+// 编译并打包
+// 用法：node scripts/dist.js <win|mac|linux> <x64|ia32|arm64|universal> [目标格式…]（universal 只用于 mac）
 //
-// 安装包仍由 electron-builder 生成（--prepackaged：只打包，不放入 Electron），这样应用 ID、安装位置、
-// 安装参数、文件名都和 Electron 版相同，旧版本可以在应用内直接升级上来。
+// 安装包仍由 electron-builder 生成（--prepackaged：只打包，不会放入 Electron；package.json 里的 electronVersion
+// 只是它要求填写的字段）。应用 ID、安装位置、安装参数和文件名不能改，否则旧版本（v1.13.1 及以前是 Electron 版）无法在应用内升级。
 // Linux 的 AppImage 要带上 WebKitGTK，由 Tauri 的打包工具生成，再改成同样的文件名。
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -15,7 +15,7 @@ const TRIPLE = {
   mac: { x64: 'x86_64-apple-darwin', arm64: 'aarch64-apple-darwin', universal: 'universal' },
   linux: { x64: 'x86_64-unknown-linux-gnu', arm64: 'aarch64-unknown-linux-gnu' },
 }[platform]?.[arch];
-if (!TRIPLE) { console.error('用法：node scripts/rust-dist.js <win|mac|linux> <x64|ia32|arm64> [目标格式…]'); process.exit(1); }
+if (!TRIPLE) { console.error('用法：node scripts/dist.js <win|mac|linux> <x64|ia32|arm64> [目标格式…]'); process.exit(1); }
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', cwd: ROOT, ...opts });
 const targets = only.length ? only : { win: ['nsis', 'portable'], mac: ['dmg', 'zip'], linux: ['AppImage', 'deb', 'rpm', ...(arch === 'x64' ? ['pacman'] : [])] }[platform];
 const stage = path.join(ROOT, 'dist', `rust-${platform}-${arch}`);
@@ -26,7 +26,7 @@ const bin = path.join(ROOT, 'src-tauri', 'target', TRIPLE, 'release', platform =
   fs.mkdirSync(stage, { recursive: true });
   let packed = stage;
   if (platform === 'mac') {
-    run('bash', ['scripts/rust-mac-app.sh', arch, stage]);
+    run('bash', ['scripts/mac-app.sh', arch, stage]);
     packed = path.join(stage, 'AiTools.app');
   } else {
     // AITOOLS_SKIP_BUILD：只测试打包时使用已编译好的程序
@@ -47,7 +47,7 @@ const bin = path.join(ROOT, 'src-tauri', 'target', TRIPLE, 'release', platform =
     // 不放入 elevate.exe：只有 electron-updater 会用到，而且便携版没有关闭它的选项
     require('app-builder-lib/out/targets/nsis/nsisUtil').CopyElevateHelper.prototype.addToArchive = async () => {};
     if (platform === 'linux') {
-      const scripts = { afterInstall: 'build/linux-after-install.sh', afterRemove: 'build/linux-after-remove.sh' };
+      const scripts = { afterInstall: 'packaging/linux-after-install.sh', afterRemove: 'packaging/linux-after-remove.sh' };
       const cpu = arch === 'x64' ? 'x86_64' : 'aarch64';
       config.deb = { ...config.deb, ...scripts, depends: ['libwebkit2gtk-4.1-0', 'libgtk-3-0 | libgtk-3-0t64', 'libayatana-appindicator3-1'] };
       // rpm：Fedora 和 openSUSE 的软件包名称不同，所以按库文件声明依赖

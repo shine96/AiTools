@@ -1,17 +1,18 @@
-# Rust 版：编译、打包，并在各系统上检查能否从已发布的 Electron 版升级上来、功能结果是否与 JS 版一致
-# - 改动代码（推送到 main 或 rust-tauri）、手动运行：编译并测试，安装包用 package.json 里的版本号，以后能正常收到更新
+# 编译、打包，并在各系统上检查：能否从已发布的 Electron 版升级上来、快速更新、软件包安装和卸载、各项功能能否正常返回数据
+# - 改动代码（推送到 main）、手动运行：编译并测试，安装包用 package.json 里的版本号，以后能正常收到更新
 # - 正式发布时由 release.yml 调用，用标签里的版本号编译，升级测试通过才会发布
 name: Build & Test
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, rust-tauri]
+    branches: [main]
     paths:
       - 'src-tauri/**'
-      - 'renderer/**'
+      - 'src/**'
       - 'scripts/**'
-      - 'build/**'
+      - 'packaging/**'
+      - 'package*.json'
       - '.github/workflows/**'
   workflow_call:
     inputs:
@@ -64,7 +65,7 @@ jobs:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: rust-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: cargo-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
 
       - name: Install Linux libraries
         if: matrix.platform == 'linux'
@@ -83,16 +84,16 @@ jobs:
 
       - name: Build and package
         shell: bash
-        run: scripts/ci-log.sh build node scripts/rust-dist.js ${{ matrix.platform }} ${{ matrix.arch }}
+        run: scripts/ci/log.sh build node scripts/dist.js ${{ matrix.platform }} ${{ matrix.arch }}
 
       - name: Package Intel version
         if: matrix.platform == 'mac'
-        run: node scripts/rust-dist.js mac x64
+        run: node scripts/dist.js mac x64
 
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
-          name: rust-${{ matrix.platform }}-${{ matrix.arch }}
+          name: package-${{ matrix.platform }}-${{ matrix.arch }}
           if-no-files-found: error
           path: |
             dist/*.exe
@@ -107,17 +108,17 @@ jobs:
       - name: Upgrade test (Windows)
         if: matrix.platform == 'win' && matrix.arch == 'x64'
         shell: bash
-        run: scripts/ci-log.sh upgrade powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-win-upgrade.ps1 -OldVersion $OLD_VERSION -NewVersion $NEW_VERSION -Setup "$PWD_WIN\\dist\\AiTools-$NEW_VERSION-win-x64-setup.exe" -Portable "$PWD_WIN\\dist\\AiTools-$NEW_VERSION-win-x64-portable.exe" -OutDir "$PWD_WIN\\shots"
+        run: scripts/ci/log.sh upgrade powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci/win-upgrade.ps1 -OldVersion $OLD_VERSION -NewVersion $NEW_VERSION -Setup "$PWD_WIN\\dist\\AiTools-$NEW_VERSION-win-x64-setup.exe" -Portable "$PWD_WIN\\dist\\AiTools-$NEW_VERSION-win-x64-portable.exe" -OutDir "$PWD_WIN\\shots"
         env:
           PWD_WIN: ${{ github.workspace }}
 
       - name: Upgrade test (Linux)
         if: matrix.platform == 'linux'
-        run: scripts/ci-log.sh upgrade xvfb-run -a -s '-screen 0 1280x860x24' dbus-run-session scripts/ci-linux-upgrade.sh $OLD_VERSION $NEW_VERSION ${{ matrix.deb }} ${{ matrix.img }} shots
+        run: scripts/ci/log.sh upgrade xvfb-run -a -s '-screen 0 1280x860x24' dbus-run-session scripts/ci/linux-upgrade.sh $OLD_VERSION $NEW_VERSION ${{ matrix.deb }} ${{ matrix.img }} shots
 
       - name: Install, start and remove packages (Fedora, openSUSE, Debian, Arch)
         if: matrix.platform == 'linux'
-        run: scripts/ci-log.sh packages scripts/ci-linux-pkg.sh $NEW_VERSION ${{ matrix.deb }}
+        run: scripts/ci/log.sh packages scripts/ci/linux-packages.sh $NEW_VERSION ${{ matrix.deb }}
 
       # 编译两个开发版，用假的更新服务器走一遍；正式的升级测试在上面
       - name: Quick update test
@@ -125,15 +126,15 @@ jobs:
         shell: bash
         run: |
           run=; [ "$RUNNER_OS" = Linux ] && run="xvfb-run -a dbus-run-session"
-          scripts/ci-log.sh quick $run node scripts/quick-e2e.js
-          if [ "$RUNNER_OS" = Linux ]; then scripts/ci-log.sh quick-appimage $run node scripts/quick-e2e.js AppImage; fi
+          scripts/ci/log.sh quick $run node scripts/ci/quick-update.js
+          if [ "$RUNNER_OS" = Linux ]; then scripts/ci/log.sh quick-appimage $run node scripts/ci/quick-update.js AppImage; fi
 
-      - name: Compare with the JS version
+      - name: Check read-only features
         if: "!cancelled() && !inputs.version && (matrix.arch == 'x64' || matrix.platform == 'mac')"
         shell: bash
         run: |
-          (cd src-tauri && ../scripts/ci-log.sh example cargo build --example call)
-          scripts/ci-log.sh compare node scripts/rust-compare.js src-tauri/target/debug/examples/call
+          (cd src-tauri && ../scripts/ci/log.sh example cargo build --example call)
+          scripts/ci/log.sh smoke node scripts/ci/smoke.js src-tauri/target/debug/examples/call
 
       # 真实卸载、结束进程、修复等会改动系统的功能，只在这台一次性的机器上测试
       - name: Try uninstall, kill, memory release and repair (Windows)
@@ -145,9 +146,9 @@ jobs:
           call=src-tauri/target/debug/examples/call
           choco install 7zip.install -y --no-progress > /dev/null || true
           powershell -NoProfile -Command "New-Item -Force 'HKCU:\Software\7-Zip' | Out-Null; New-Item -ItemType Directory -Force \"\$env:APPDATA\7-Zip\" | Out-Null"
-          $call uninstall '"7-Zip"' > un.json; scripts/ci-log.sh uninstall node -e "const r=JSON.parse(require('fs').readFileSync('un.json'));console.log(JSON.stringify(r,null,1));if(!r.result.ok||r.stillListed)process.exit(1)"
-          scripts/ci-log.sh release $call release null
-          scripts/ci-log.sh repair $call repair '["flushDns"]' || true
+          $call uninstall '"7-Zip"' > un.json; scripts/ci/log.sh uninstall node -e "const r=JSON.parse(require('fs').readFileSync('un.json'));console.log(JSON.stringify(r,null,1));if(!r.result.ok||r.stillListed)process.exit(1)"
+          scripts/ci/log.sh release $call release null
+          scripts/ci/log.sh repair $call repair '["flushDns"]' || true
 
       - name: Upload screenshots
         if: always()
@@ -166,7 +167,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: rust-*
+          pattern: package-*
           path: artifacts
           merge-multiple: true
 

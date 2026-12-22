@@ -1,4 +1,4 @@
-// 提供和 Electron 版 preload.js 相同的 window.api，界面代码不用改
+// 界面（src/app.js）使用的 window.api：把每个方法转成对后端 api 命令的调用
 (() => {
   const T = window.__TAURI_INTERNALS__;
   const call = async (channel, args = null) => {

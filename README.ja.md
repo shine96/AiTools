@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="build/icon.png" width="112" alt="AiTools アイコン" />
+<img src="packaging/icon.png" width="112" alt="AiTools アイコン" />
 
 # AiTools
 

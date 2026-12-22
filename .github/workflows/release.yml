@@ -38,11 +38,11 @@ jobs:
           done
           exit $missing
 
-  # 编译、打包，并测试能否从已发布的 Electron 版升级上来（见 rust.yml）
+  # 编译、打包，并测试能否从已发布的 Electron 版升级上来（见 build-test.yml）
   build:
     name: Build
     needs: changelog
-    uses: ./.github/workflows/rust.yml
+    uses: ./.github/workflows/build-test.yml
     with:
       version: ${{ needs.changelog.outputs.version }}
 
@@ -56,7 +56,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: rust-*
+          pattern: package-*
           path: artifacts
           merge-multiple: true
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # 把 Rust 程序打包成 AiTools.app（ad-hoc 签名）
-# 用法：scripts/rust-mac-app.sh <x64|arm64|universal> <输出目录>
-# 应用名、应用 ID 与 Electron 版相同，旧版可以直接升级上来
+# 用法：scripts/mac-app.sh <x64|arm64|universal> <输出目录>
+# 应用名、应用 ID 不能改，否则旧版无法在应用内升级
 set -euo pipefail
 cd "$(dirname "$0")/.."
 arch=$1; out=$2
@@ -18,8 +18,8 @@ rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 lipo -create "${bins[@]}" -output "$app/Contents/MacOS/AiTools"
 set=$(mktemp -d)/icon.iconset; mkdir -p "$set"
 for n in 16 32 128 256 512; do
-  sips -z $n $n build/icon.png --out "$set/icon_${n}x${n}.png" >/dev/null
-  sips -z $((n*2)) $((n*2)) build/icon.png --out "$set/icon_${n}x${n}@2x.png" >/dev/null
+  sips -z $n $n packaging/icon.png --out "$set/icon_${n}x${n}.png" >/dev/null
+  sips -z $((n*2)) $((n*2)) packaging/icon.png --out "$set/icon_${n}x${n}@2x.png" >/dev/null
 done
 iconutil -c icns "$set" -o "$app/Contents/Resources/icon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST

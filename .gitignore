@@ -2,3 +2,5 @@ node_modules/
 dist/
 .secrets/
 shell.json
+src-tauri/target/
+src-tauri/gen/

@@ -1,0 +1,57 @@
+[package]
+name = "aitools"
+version = "1.13.1"
+description = "清理 AI Agent 工具产生的无用文件，扫描并一键卸载已安装软件（macOS / Windows / Linux）"
+authors = ["shine96"]
+license = "Apache-2.0"
+repository = "https://github.com/shine96/AiTools"
+edition = "2021"
+
+[lib]
+name = "aitools_lib"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "aitools"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+serde_json = "1"
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-clipboard-manager = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+network-interface = "2"
+regex = "1"
+base64 = "0.22"
+trash = "5"
+rayon = "1"
+dirs = "6"
+encoding_rs = "0.8"
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-native-roots", "charset", "http2", "macos-system-configuration"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+png = "0.17"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,65 @@
+//! 托盘图标与后台运行：关闭窗口时默认隐藏到托盘（托盘菜单里可以关掉），第一次隐藏时发一条通知
+//! 设置保存在 userData/app-settings.json，格式与 Electron 版相同
+use crate::{api, show_window};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_notification::NotificationExt;
+
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+static TO_TRAY: AtomicBool = AtomicBool::new(true);
+
+fn file() -> std::path::PathBuf { api::user_data().join("app-settings.json") }
+fn load() -> Value { std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).filter(|v: &Value| v.is_object()).unwrap_or_else(|| json!({})) }
+fn save(k: &str, v: bool) {
+    let mut j = load();
+    j[k] = json!(v);
+    let _ = std::fs::create_dir_all(api::user_data());
+    let _ = std::fs::write(file(), j.to_string());
+}
+
+pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+    TO_TRAY.store(load()["closeToTray"] != json!(false), SeqCst);
+    let keep = CheckMenuItem::with_id(app, "keep", "关闭窗口时最小化到托盘", true, TO_TRAY.load(SeqCst), None::<&str>)?;
+    let menu = Menu::with_items(app, &[
+        &MenuItem::with_id(app, "show", "显示 AiTools", true, None::<&str>)?,
+        &MenuItem::with_id(app, "update", "检查更新", true, None::<&str>)?,
+        &PredefinedMenuItem::separator(app)?, &keep, &PredefinedMenuItem::separator(app)?,
+        &MenuItem::with_id(app, "quit", "退出 AiTools", true, None::<&str>)?,
+    ])?;
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
+    TrayIconBuilder::with_id("main").icon(icon).tooltip("AiTools").menu(&menu)
+        // Windows / Linux：单击打开窗口、右键是菜单；macOS 单击就显示菜单
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
+        .on_menu_event(move |app, e| match e.id().as_ref() {
+            "show" => show_window(app),
+            "update" => { show_window(app); api::send(app, "tray", &json!("checkUpdate")); }
+            "keep" => { let v = keep.is_checked().unwrap_or(true); TO_TRAY.store(v, SeqCst); save("closeToTray", v); }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|t, e| {
+            let open = matches!(e, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) && !cfg!(target_os = "macos");
+            if open || matches!(e, TrayIconEvent::DoubleClick { .. }) { show_window(t.app_handle()); }
+        })
+        .build(app)?;
+    ACTIVE.store(true, SeqCst);
+    Ok(())
+}
+/// 关闭窗口时是否改为隐藏到托盘（系统不支持托盘时直接退出，否则窗口无法找回）
+pub fn hide_on_close() -> bool { ACTIVE.load(SeqCst) && TO_TRAY.load(SeqCst) }
+pub fn hint_once(app: &AppHandle) {
+    if load()["trayHintShown"] == json!(true) { return; }
+    save("trayHintShown", true);
+    let w = if cfg!(windows) { "任务栏右下角的通知区域（可能在 ^ 里）" } else if cfg!(target_os = "macos") { "屏幕顶部的菜单栏" } else { "系统托盘" };
+    notify(app, "AiTools 仍在后台运行", &format!("可以在{w}找到 AiTools，右键图标可以退出。"));
+}
+pub fn notify(app: &AppHandle, title: &str, body: &str) { let _ = app.notification().builder().title(title).body(body).show(); }
+/// 窗口隐藏时才用系统通知提示
+pub fn notify_hidden(app: &AppHandle, title: &str, body: &str) {
+    if app.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true)) {
+        notify(app, &title.chars().take(80).collect::<String>(), &body.chars().take(200).collect::<String>());
+    }
+}

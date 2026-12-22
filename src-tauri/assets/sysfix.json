@@ -1,0 +1,221 @@
+{
+ "collect": "\nfunction RegVal($p, $n) { try { $v = (Get-ItemProperty -LiteralPath $p -Name $n -ErrorAction Stop).$n; if ($null -ne $v) { $v } else { $null } } catch { $null } }\n$r = @{}\n$os = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction SilentlyContinue\n$r.build = [int]$os.CurrentBuildNumber; $r.osName = [string]$os.ProductName; $r.displayVersion = [string]$os.DisplayVersion\n$st = Get-AppxPackage -Name Microsoft.WindowsStore -ErrorAction SilentlyContinue | Select-Object -First 1\nif ($st) {\n  $r.store = @{ version = [string]$st.Version; status = [string]$st.Status; manifest = [bool]($st.InstallLocation -and (Test-Path -LiteralPath (Join-Path $st.InstallLocation 'AppXManifest.xml')))\n    deps = @($st.Dependencies | ForEach-Object { @{ name = [string]$_.Name; status = [string]$_.Status } }) }\n}\ntry {\n  $since = (Get-Date).AddDays(-14)\n  $r.storeCrashes = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000; StartTime = $since } -MaxEvents 500 -ErrorAction Stop | Where-Object { $_.Message -match 'WinStore\\.App\\.exe' }).Count\n} catch { $r.storeCrashes = 0 }\n$r.services = @(Get-Service -Name wuauserv,BITS,InstallService,ClipSVC,AppXSvc,LicenseManager,CryptSvc,Dnscache,W32Time -ErrorAction SilentlyContinue | ForEach-Object { @{ name = $_.Name; status = [string]$_.Status; start = [string]$_.StartType } })\n$is = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'\n$r.proxy = @{ enable = RegVal $is 'ProxyEnable'; server = [string](RegVal $is 'ProxyServer'); pac = [string](RegVal $is 'AutoConfigURL') }\n$r.secureProtocols = RegVal $is 'SecureProtocols'\n$lb = (& CheckNetIsolation.exe LoopbackExempt -s 2>&1 | Out-String)\n$r.loopbackExempt = $lb -match '(?i)microsoft\\.windowsstore_8wekyb3d8bbwe'\n$r.loopbackKnown = $LASTEXITCODE -eq 0\n$r.policy = @{\n  removeStore = RegVal 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\WindowsStore' 'RemoveWindowsStore'\n  removeStoreUser = RegVal 'HKCU:\\SOFTWARE\\Policies\\Microsoft\\WindowsStore' 'RemoveWindowsStore'\n  disableApps = RegVal 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\WindowsStore' 'DisableStoreApps'\n}\n$hp = Join-Path $env:SystemRoot 'System32\\drivers\\etc\\hosts'\n$r.hosts = @(try { [IO.File]::ReadAllLines($hp) | Where-Object { $_ -notmatch '^\\s*#' -and $_ -match '(?<![A-Za-z0-9-])(microsoft\\.com|windows\\.com|windowsupdate\\.com|msft\\.net|live\\.com|microsoftonline\\.com|s-microsoft\\.com|msftconnecttest\\.com)' } | Select-Object -First 20 } catch { })\n$r.rebootPending = (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending') -or (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired')\n$d = Get-CimInstance Win32_LogicalDisk -Filter (\"DeviceID='\" + $env:SystemDrive + \"'\") -ErrorAction SilentlyContinue\nif ($d) { $r.disk = @{ drive = $env:SystemDrive; size = [int64]$d.Size; free = [int64]$d.FreeSpace } }\n$r | ConvertTo-Json -Depth 6 -Compress",
+ "services": {
+  "wuauserv": {
+   "name": "Windows 更新",
+   "start": 3
+  },
+  "BITS": {
+   "name": "后台智能传送服务（BITS）",
+   "start": 3
+  },
+  "InstallService": {
+   "name": "Microsoft Store 安装服务",
+   "start": 3
+  },
+  "ClipSVC": {
+   "name": "客户端许可证服务（ClipSVC）",
+   "start": 3
+  },
+  "AppXSvc": {
+   "name": "AppX 部署服务（AppXSVC）",
+   "start": 3
+  },
+  "LicenseManager": {
+   "name": "Windows 许可证管理器服务",
+   "start": 3
+  },
+  "CryptSvc": {
+   "name": "加密服务（CryptSvc）",
+   "start": 2
+  },
+  "Dnscache": {
+   "name": "DNS 客户端（Dnscache）",
+   "start": 2
+  },
+  "W32Time": {
+   "name": "Windows 时间服务",
+   "start": 3
+  }
+ },
+ "issues": [
+  {
+   "id": "store",
+   "title": "应用商店打不开或闪退",
+   "fixes": [
+    "storeReregister",
+    "storeReset"
+   ]
+  },
+  {
+   "id": "storeDownload",
+   "title": "应用商店无法下载或更新应用",
+   "fixes": [
+    "storeReset",
+    "flushDns"
+   ]
+  },
+  {
+   "id": "update",
+   "title": "Windows 更新失败",
+   "fixes": [
+    "wuReset",
+    "dism"
+   ]
+  },
+  {
+   "id": "network",
+   "title": "上不了网、网页打不开",
+   "fixes": [
+    "flushDns",
+    "winsock"
+   ]
+  },
+  {
+   "id": "system",
+   "title": "系统文件损坏、程序经常报错",
+   "fixes": [
+    "dism",
+    "sfc"
+   ]
+  }
+ ],
+ "fixes": {
+  "storeReregister": {
+   "title": "重新注册应用商店",
+   "desc": "为当前用户重新注册 Microsoft Store 及其依赖包，解决打不开、闪退。会先关闭正在运行的应用商店。",
+   "admin": false
+  },
+  "storeReset": {
+   "title": "清除应用商店缓存",
+   "desc": "运行系统自带的 wsreset，清除应用商店缓存。完成后会自动打开应用商店。",
+   "admin": false
+  },
+  "storeInstall": {
+   "title": "重新安装应用商店",
+   "desc": "这台电脑上没有找到应用商店。运行 wsreset -i 在后台重新安装，完成后会有系统通知（需要联网，可能要几分钟）。",
+   "admin": false
+  },
+  "services": {
+   "title": "恢复被禁用的系统服务",
+   "desc": "把被禁用的服务改回默认的启动方式。",
+   "admin": true
+  },
+  "storePolicy": {
+   "title": "解除禁用应用商店的策略",
+   "desc": "删除组策略中「关闭应用商店」「禁用所有应用」的设置。",
+   "admin": true,
+   "risk": "如果这是公司电脑，这项设置可能是管理员有意配置的，请先确认。"
+  },
+  "loopback": {
+   "title": "允许应用商店使用本机代理",
+   "desc": "系统代理指向本机（例如 Clash、V2Ray 等代理软件）时，应用商店默认无法连接代理，会一直转圈或打不开。添加回环豁免后即可通过代理连接。",
+   "admin": true
+  },
+  "tls": {
+   "title": "启用 TLS 1.2",
+   "desc": "在 Internet 选项中启用 TLS 1.0、1.1 和 1.2。应用商店需要 TLS 1.2 才能连接服务器。",
+   "admin": false
+  },
+  "hosts": {
+   "title": "移除 hosts 中屏蔽微软服务器的条目",
+   "desc": "把 hosts 文件中指向微软服务器的条目注释掉（会先备份为 hosts.aitools-bak）。",
+   "admin": true,
+   "risk": "这些条目可能是其他软件为了屏蔽系统更新或激活检查而添加的。"
+  },
+  "timeSync": {
+   "title": "同步系统时间",
+   "desc": "启动 Windows 时间服务并立即同步。默认服务器连不上时改用 time.windows.com 和 ntp.aliyun.com。",
+   "admin": true
+  },
+  "flushDns": {
+   "title": "清除 DNS 缓存",
+   "desc": "运行 ipconfig /flushdns。",
+   "admin": true
+  },
+  "winsock": {
+   "title": "重置网络（Winsock）",
+   "desc": "运行 netsh winsock reset，修复被代理、加速器等软件改坏的网络设置。",
+   "admin": true,
+   "reboot": true
+  },
+  "wuReset": {
+   "title": "重置 Windows 更新组件",
+   "desc": "停止更新相关服务，把 SoftwareDistribution 和 catroot2 文件夹改名备份后重新启动服务。已下载的更新会重新下载。",
+   "admin": true
+  },
+  "dism": {
+   "title": "修复系统映像（DISM）",
+   "desc": "运行 DISM /RestoreHealth，从 Windows 更新下载并替换损坏的系统组件。需要联网，通常需要 10–30 分钟。",
+   "admin": true,
+   "slow": true
+  },
+  "sfc": {
+   "title": "检查并修复系统文件（SFC）",
+   "desc": "运行 sfc /scannow，检查并修复损坏的系统文件，通常需要 10–20 分钟。建议在「修复系统映像」之后执行。",
+   "admin": true,
+   "slow": true
+  },
+  "enableDump": {
+   "title": "开启蓝屏记录",
+   "desc": "把「写入调试信息」设为「自动内存转储」；系统没有虚拟内存时改为由系统管理。之后再蓝屏会保存转储文件，可以分析出原因。",
+   "admin": true,
+   "reboot": true
+  },
+  "chkdsk": {
+   "title": "检查硬盘错误（chkdsk）",
+   "desc": "在线扫描系统盘的文件系统错误（chkdsk /scan），不需要重启，通常几分钟。发现错误时会安排在下次重启时自动修复。",
+   "admin": true,
+   "slow": true
+  },
+  "memDiag": {
+   "title": "检查内存（Windows 内存诊断）",
+   "desc": "打开 Windows 内存诊断，选择「立即重新启动并检查问题」后电脑会重启并检查内存，大约 10–20 分钟。结果在重启后显示，回到这里重新诊断也能看到。",
+   "admin": true
+  }
+ },
+ "admin": {
+  "services": "$bad = @()\nforeach ($s in @('wuauserv', 3), @('BITS', 3), @('InstallService', 3), @('ClipSVC', 3), @('AppXSvc', 3), @('LicenseManager', 3), @('CryptSvc', 2), @('Dnscache', 2), @('W32Time', 3)) {\n  $k = 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\' + $s[0]\n  try { if ((Get-ItemProperty -LiteralPath $k -Name Start -ErrorAction Stop).Start -eq 4) { Set-ItemProperty -LiteralPath $k -Name Start -Value $s[1] -Type DWord -ErrorAction Stop } } catch { if (Test-Path -LiteralPath $k) { $bad += $s[0] } }\n}\nif ($bad.Count) { throw ('无法修改这些服务：' + ($bad -join '、')) }",
+  "storePolicy": "foreach ($n in 'RemoveWindowsStore', 'DisableStoreApps') { Remove-ItemProperty -LiteralPath 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\WindowsStore' -Name $n -ErrorAction SilentlyContinue }",
+  "loopback": "& CheckNetIsolation.exe LoopbackExempt -a ('-n=' + 'microsoft.windowsstore_8wekyb3d8bbwe') | Out-Null\nif ($LASTEXITCODE) { throw ('CheckNetIsolation 失败（' + $LASTEXITCODE + '）') }",
+  "hosts": "$hp = Join-Path $env:SystemRoot 'System32\\drivers\\etc\\hosts'\nCopy-Item -LiteralPath $hp -Destination ($hp + '.aitools-bak') -Force\n# 按 Latin-1 读写，逐字节保留原文件（注释可能是 GBK 或 UTF-8）\n$enc = [Text.Encoding]::GetEncoding(28591)\n$lines = [IO.File]::ReadAllLines($hp, $enc)\n$out = foreach ($l in $lines) { if ($l -notmatch '^\\s*#' -and $l -match '(?<![A-Za-z0-9-])(microsoft\\.com|windows\\.com|windowsupdate\\.com|msft\\.net|live\\.com|microsoftonline\\.com|s-microsoft\\.com|msftconnecttest\\.com)') { '# disabled by AiTools: ' + $l } else { $l } }\n[IO.File]::WriteAllLines($hp, [string[]]$out, $enc)\n& ipconfig.exe /flushdns | Out-Null",
+  "timeSync": "Set-Service -Name W32Time -StartupType Manual -ErrorAction SilentlyContinue\nStart-Service -Name W32Time\n& w32tm.exe /resync /force | Out-Null\nif ($LASTEXITCODE) {\n  & w32tm.exe /config '/manualpeerlist:time.windows.com,0x9 ntp.aliyun.com,0x9' /syncfromflags:manual /update | Out-Null\n  Start-Sleep -Seconds 2\n  & w32tm.exe /resync /force | Out-Null\n  if ($LASTEXITCODE) { throw '时间同步失败，请检查网络后重试' }\n}",
+  "flushDns": "& ipconfig.exe /flushdns | Out-Null",
+  "winsock": "& netsh.exe winsock reset | Out-Null\nif ($LASTEXITCODE) { throw ('netsh winsock reset 失败（' + $LASTEXITCODE + '）') }",
+  "wuReset": "foreach ($s in 'wuauserv', 'BITS', 'CryptSvc', 'msiserver', 'UsoSvc') { Stop-Service -Name $s -Force -ErrorAction SilentlyContinue }\n$t = Get-Date -Format 'yyyyMMddHHmmss'\nforeach ($d in (Join-Path $env:SystemRoot 'SoftwareDistribution'), (Join-Path $env:SystemRoot 'System32\\catroot2')) {\n  if (Test-Path -LiteralPath $d) { Rename-Item -LiteralPath $d -NewName ((Split-Path $d -Leaf) + '.bak' + $t) -ErrorAction Stop }\n}\nforeach ($s in 'CryptSvc', 'BITS', 'wuauserv') { Start-Service -Name $s -ErrorAction SilentlyContinue }",
+  "dism": "& DISM.exe /Online /Cleanup-Image /RestoreHealth /NoRestart | Out-Null\nif ($LASTEXITCODE -and $LASTEXITCODE -ne 3010) { throw ('DISM 失败（错误 ' + $LASTEXITCODE + '），日志在 C:\\Windows\\Logs\\DISM\\dism.log') }",
+  "sfc": "& sfc.exe /scannow | Out-Null",
+  "enableDump": "$cc = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\CrashControl'\nSet-ItemProperty -LiteralPath $cc -Name CrashDumpEnabled -Value 7 -Type DWord\n$cs = Get-CimInstance Win32_ComputerSystem\nif (-not $cs.AutomaticManagedPagefile -and -not @(Get-CimInstance Win32_PageFileSetting -ErrorAction SilentlyContinue).Count) {\n  Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true }\n}",
+  "chkdsk": "& chkdsk.exe $env:SystemDrive /scan | Out-Null\nif ($LASTEXITCODE -ge 3) {\n  & cmd.exe /c ('echo Y| chkdsk ' + $env:SystemDrive + ' /f') | Out-Null\n  throw '发现文件系统错误，已安排在下次重启时自动修复，请重启电脑'\n}",
+  "memDiag": "Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\mdsched.exe')"
+ },
+ "user": {
+  "tls": "$k = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'\n$v = (Get-ItemProperty -LiteralPath $k -Name SecureProtocols -ErrorAction SilentlyContinue).SecureProtocols; if ($null -eq $v) { $v = 0 }\nNew-ItemProperty -LiteralPath $k -Name SecureProtocols -Value ([int]$v -bor 0xA80) -PropertyType DWord -Force | Out-Null",
+  "storePolicy": "Remove-ItemProperty -LiteralPath 'HKCU:\\SOFTWARE\\Policies\\Microsoft\\WindowsStore' -Name RemoveWindowsStore -ErrorAction SilentlyContinue",
+  "storeReregister": "Get-Process -Name WinStore.App -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n$pk = Get-AppxPackage -Name Microsoft.WindowsStore | Select-Object -First 1\nif (-not $pk) { throw '没有找到应用商店，请改用「重新安装应用商店」' }\nforeach ($d in @($pk.Dependencies)) { if ([string]$d.Status -ne 'Ok') { try { Add-AppxPackage -DisableDevelopmentMode -Register (Join-Path $d.InstallLocation 'AppXManifest.xml') -ErrorAction Stop } catch {} } }\nAdd-AppxPackage -DisableDevelopmentMode -Register (Join-Path $pk.InstallLocation 'AppXManifest.xml') -ErrorAction Stop",
+  "storeReset": "Get-Process -Name WinStore.App -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n$p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\wsreset.exe') -WindowStyle Hidden -PassThru\nif (-not $p.WaitForExit(180000)) { throw 'wsreset 运行超时' }",
+  "storeInstall": "Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\wsreset.exe') -ArgumentList '-i' -WindowStyle Hidden"
+ },
+ "adminOrder": [
+  "services",
+  "storePolicy",
+  "hosts",
+  "loopback",
+  "timeSync",
+  "flushDns",
+  "winsock",
+  "wuReset",
+  "enableDump",
+  "chkdsk",
+  "dism",
+  "sfc",
+  "memDiag"
+ ],
+ "userOrder": [
+  "tls",
+  "storePolicy",
+  "storeInstall",
+  "storeReregister",
+  "storeReset"
+ ]
+}

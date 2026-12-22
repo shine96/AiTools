@@ -1,0 +1,428 @@
+{
+ "collect": "\nfunction Ev($f, $max) { try { @(Get-WinEvent -FilterHashtable $f -MaxEvents $max -ErrorAction Stop) } catch { @() } }\nfunction EvData($e) { $h = @{}; try { foreach ($d in ([xml]$e.ToXml()).Event.EventData.Data) { $h[[string]$d.Name] = [string]$d.'#text' } } catch {}; $h }\n$r = @{}\n$os = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction SilentlyContinue\n$r.build = [int]$os.CurrentBuildNumber; $r.osName = [string]$os.ProductName; $r.displayVersion = [string]$os.DisplayVersion\n$since = (Get-Date).AddDays(-60)\n$r.bugchecks = @(Ev @{ LogName = 'System'; Id = 1001; StartTime = $since } 100 | Where-Object { $_.ProviderName -match 'SystemErrorReporting|BugCheck' } | ForEach-Object {\n  @{ time = $_.TimeCreated.ToString('o'); text = [string]$_.Properties[0].Value; dump = [string]$_.Properties[1].Value } })\n$r.power41 = @(Ev @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $since } 200 | ForEach-Object {\n  $d = EvData $_; @{ time = $_.TimeCreated.ToString('o'); code = [string]$d['BugcheckCode']; p1 = [string]$d['BugcheckParameter1']; p2 = [string]$d['BugcheckParameter2']; p3 = [string]$d['BugcheckParameter3']; p4 = [string]$d['BugcheckParameter4']; sleep = [string]$d['SleepInProgress'] } })\n$r.whea = @(Ev @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; StartTime = $since } 500 | ForEach-Object { @{ id = $_.Id; level = [int]$_.Level; time = $_.TimeCreated.ToString('o') } })\n$r.diskEvents = @(Ev @{ LogName = 'System'; Level = 1, 2, 3; StartTime = $since } 3000 | Where-Object {\n  ($_.ProviderName -eq 'disk' -and $_.Id -in 7, 11, 51, 153) -or ($_.ProviderName -eq 'Ntfs' -and $_.Id -in 55, 98) -or ($_.ProviderName -match '^(storahci|stornvme|iaStor\\w*|nvme\\w*)$' -and $_.Id -eq 129) } | ForEach-Object { @{ provider = $_.ProviderName; id = $_.Id; time = $_.TimeCreated.ToString('o') } })\n$md = @(Ev @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-MemoryDiagnostics-Results' } 1)\nif ($md.Count) { $r.memDiag = @{ time = $md[0].TimeCreated.ToString('o'); level = [int]$md[0].Level; id = $md[0].Id } }\n$r.drivers = @(Ev @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-UserPnp'; Id = 20001; StartTime = $since } 60 | ForEach-Object {\n  $m = [string]$_.Message\n  $inf = [regex]::Match($m, '[\\w.-]+\\.inf', 'IgnoreCase').Value\n  $dev = [regex]::Match($m, '(?:PCI|USB|HDAUDIO|ACPI|SWD|BTHENUM|HID|DISPLAY|ROOT|SCSI|STORAGE)\\\\[^\\s,，。）)]+', 'IgnoreCase').Value\n  $name = ''\n  if ($dev) { try { $name = [string](Get-PnpDevice -InstanceId $dev -ErrorAction Stop).FriendlyName } catch {} }\n  @{ time = $_.TimeCreated.ToString('o'); inf = $inf; device = $dev; name = $name } })\n$cc = Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\CrashControl' -ErrorAction SilentlyContinue\n$cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue\n$r.dumpCfg = @{ enabled = $cc.CrashDumpEnabled; minidumpDir = [string]$cc.MinidumpDir; autoReboot = $cc.AutoReboot\n  autoPagefile = [bool]$cs.AutomaticManagedPagefile; pagefiles = @(Get-CimInstance Win32_PageFileUsage -ErrorAction SilentlyContinue).Count }\n$mdDir = Join-Path $env:SystemRoot 'Minidump'\ntry { $r.minidumps = @(Get-ChildItem -LiteralPath $mdDir -Filter *.dmp -ErrorAction Stop | Sort-Object LastWriteTime -Descending | ForEach-Object { @{ path = $_.FullName; size = $_.Length; time = $_.LastWriteTime.ToString('o') } }) }\ncatch { $r.minidumps = @(); $r.minidumpDenied = [bool](Test-Path -LiteralPath $mdDir -ErrorAction SilentlyContinue) -or ($_.Exception -is [UnauthorizedAccessException]) }\n$cdb = @()\nforeach ($b in ${env:ProgramFiles(x86)}, $env:ProgramFiles) { if ($b) { $cdb += Join-Path $b 'Windows Kits\\10\\Debuggers\\x64\\cdb.exe' } }\n$wd = Get-AppxPackage -Name Microsoft.WinDbg -ErrorAction SilentlyContinue | Select-Object -First 1\nif ($wd) { $cdb = @((Join-Path $wd.InstallLocation 'amd64\\cdb.exe'), (Join-Path $wd.InstallLocation 'arm64\\cdb.exe')) + $cdb }\n$r.cdb = @($cdb | Where-Object { Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue } | Select-Object -First 1)[0]\n$r | ConvertTo-Json -Depth 6 -Compress",
+ "deep": "$cdb = __CDB__; $cache = __CACHE__\nNew-Item -ItemType Directory -Path $cache -Force | Out-Null\n$out = @()\nforeach ($f in @(__FILES__)) {\n  if (-not (Test-Path -LiteralPath $f)) { continue }\n  $h = @{ path = $f; time = (Get-Item -LiteralPath $f).LastWriteTime.ToString('o') }\n  try {\n    $text = & $cdb -z $f -y ('srv*' + $cache + '*https://msdl.microsoft.com/download/symbols') -c '!analyze -v; q' 2>&1 | Out-String\n    foreach ($line in ($text -split '\\r?\\n')) {\n      $m = [regex]::Match($line, '^(BUGCHECK_CODE|BUGCHECK_STR|MODULE_NAME|IMAGE_NAME|PROCESS_NAME|FAILURE_BUCKET_ID|SYMBOL_NAME):\\s*(.+?)\\s*$')\n      if ($m.Success -and -not $h.ContainsKey($m.Groups[1].Value)) { $h[$m.Groups[1].Value] = $m.Groups[2].Value }\n      $p = [regex]::Match($line, '^Probably caused by\\s*:\\s*(\\S+)')\n      if ($p.Success -and -not $h.ContainsKey('PROBABLY')) { $h['PROBABLY'] = $p.Groups[1].Value }\n    }\n  } catch { $h['error'] = $_.Exception.Message }\n  $out += $h\n}\n@{ results = $out }",
+ "export": "$dst = __DST__\nNew-Item -ItemType Directory -Path $dst -Force | Out-Null\n$n = 0\n$src = Join-Path $env:SystemRoot 'Minidump'\nif (Test-Path -LiteralPath $src) { Get-ChildItem -LiteralPath $src -Filter *.dmp | Sort-Object LastWriteTime -Descending | Select-Object -First 20 | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $dst; $n++ } }\n@{ copied = $n }",
+ "codes": {
+  "10": [
+   "IRQL_NOT_LESS_OR_EQUAL",
+   "driver",
+   "驱动程序访问了不该访问的内存，常见原因是驱动有问题，少数是内存故障。"
+  ],
+  "25": [
+   "BAD_POOL_HEADER",
+   "driver",
+   "内核内存池被破坏，通常是驱动程序的问题，也可能是内存故障。"
+  ],
+  "26": [
+   "MEMORY_MANAGEMENT",
+   "memory",
+   "内存管理出错，常见原因是内存条故障、超频不稳定，也可能是驱动问题。"
+  ],
+  "30": [
+   "KMODE_EXCEPTION_NOT_HANDLED",
+   "driver",
+   "内核模式程序（通常是驱动）出现了未处理的异常。"
+  ],
+  "36": [
+   "NTFS_FILE_SYSTEM",
+   "disk",
+   "NTFS 文件系统出错，常见原因是硬盘有坏道或文件系统损坏。"
+  ],
+  "46": [
+   "DATA_BUS_ERROR",
+   "memory",
+   "数据总线错误，通常是内存故障。"
+  ],
+  "59": [
+   "SYSTEM_SERVICE_EXCEPTION",
+   "driver",
+   "系统服务执行时出现异常，常见于显卡驱动、杀毒软件或其他驱动的问题。"
+  ],
+  "78": [
+   "PFN_LIST_CORRUPT",
+   "memory",
+   "内存页表被破坏，常见原因是内存条故障或驱动问题。"
+  ],
+  "80": [
+   "PAGE_FAULT_IN_NONPAGED_AREA",
+   "memory",
+   "访问了无效的内存地址，常见原因是内存故障、驱动问题或杀毒软件。"
+  ],
+  "122": [
+   "KERNEL_DATA_INPAGE_ERROR",
+   "disk",
+   "无法从硬盘读取需要的数据，常见原因是硬盘坏道、数据线或接口接触不良。"
+  ],
+  "123": [
+   "INACCESSIBLE_BOOT_DEVICE",
+   "disk",
+   "启动时无法访问系统盘，常见原因是硬盘故障、BIOS 中的硬盘模式（AHCI/RAID）被改动或存储驱动问题。"
+  ],
+  "126": [
+   "SYSTEM_THREAD_EXCEPTION_NOT_HANDLED",
+   "driver",
+   "系统线程出现未处理的异常，通常是驱动程序的问题。"
+  ],
+  "127": [
+   "UNEXPECTED_KERNEL_MODE_TRAP",
+   "hardware",
+   "CPU 出现了内核无法处理的错误，常见原因是硬件故障、内存故障或超频不稳定。"
+  ],
+  "128": [
+   "NMI_HARDWARE_FAILURE",
+   "hardware",
+   "硬件发出了不可屏蔽的错误信号，通常是硬件故障。"
+  ],
+  "156": [
+   "MACHINE_CHECK_EXCEPTION",
+   "hardware",
+   "CPU 检测到硬件错误，常见原因是 CPU、主板、电源问题或超频。"
+  ],
+  "159": [
+   "DRIVER_POWER_STATE_FAILURE",
+   "power",
+   "驱动程序在睡眠、唤醒或关机时没有及时响应，常见于显卡、网卡、USB 设备的驱动。"
+  ],
+  "160": [
+   "INTERNAL_POWER_ERROR",
+   "power",
+   "电源管理出错，常见于睡眠、休眠时。"
+  ],
+  "190": [
+   "ATTEMPTED_WRITE_TO_READONLY_MEMORY",
+   "driver",
+   "驱动程序试图写入只读内存。"
+  ],
+  "194": [
+   "BAD_POOL_CALLER",
+   "driver",
+   "驱动程序错误地使用了内核内存池。"
+  ],
+  "196": [
+   "DRIVER_VERIFIER_DETECTED_VIOLATION",
+   "driver",
+   "驱动程序验证器发现了有问题的驱动。如果你没有主动开启验证器，请运行 verifier /reset 关闭它。"
+  ],
+  "197": [
+   "DRIVER_CORRUPTED_EXPOOL",
+   "driver",
+   "驱动程序破坏了内核内存池。"
+  ],
+  "209": [
+   "DRIVER_IRQL_NOT_LESS_OR_EQUAL",
+   "driver",
+   "驱动程序访问了不该访问的内存，常见于网卡、无线网卡、VPN 和杀毒软件的驱动。"
+  ],
+  "213": [
+   "DRIVER_PAGE_FAULT_IN_FREED_SPECIAL_POOL",
+   "driver",
+   "驱动程序访问了已经释放的内存。"
+  ],
+  "234": [
+   "THREAD_STUCK_IN_DEVICE_DRIVER",
+   "gpu",
+   "显卡驱动卡住了，常见原因是显卡驱动问题、显卡过热或供电不足。"
+  ],
+  "239": [
+   "CRITICAL_PROCESS_DIED",
+   "system",
+   "关键的系统进程意外退出，常见原因是系统文件损坏、硬盘问题或安全软件误杀。"
+  ],
+  "244": [
+   "CRITICAL_OBJECT_TERMINATION",
+   "disk",
+   "关键的系统进程被终止，常见原因是硬盘故障或系统文件损坏。"
+  ],
+  "252": [
+   "ATTEMPTED_EXECUTE_OF_NOEXECUTE_MEMORY",
+   "driver",
+   "驱动程序试图执行不可执行的内存。"
+  ],
+  "257": [
+   "CLOCK_WATCHDOG_TIMEOUT",
+   "hardware",
+   "CPU 核心长时间没有响应，常见原因是 CPU 超频或降压不稳定、BIOS 过旧、CPU 或主板故障。"
+  ],
+  "265": [
+   "CRITICAL_STRUCTURE_CORRUPTION",
+   "driver",
+   "内核关键数据被修改，常见于游戏反作弊、破解补丁、虚拟化软件的驱动，或内存故障。"
+  ],
+  "270": [
+   "VIDEO_MEMORY_MANAGEMENT_INTERNAL",
+   "gpu",
+   "显卡显存管理出错，通常是显卡驱动问题。"
+  ],
+  "275": [
+   "VIDEO_DXGKRNL_FATAL_ERROR",
+   "gpu",
+   "DirectX 图形内核出错，通常是显卡驱动问题。"
+  ],
+  "278": [
+   "VIDEO_TDR_FAILURE",
+   "gpu",
+   "显卡长时间没有响应，重置失败。常见原因是显卡驱动问题、显卡过热、超频或供电不足。"
+  ],
+  "279": [
+   "VIDEO_TDR_TIMEOUT_DETECTED",
+   "gpu",
+   "显卡长时间没有响应，常见原因是显卡驱动问题、过热或超频。"
+  ],
+  "281": [
+   "VIDEO_SCHEDULER_INTERNAL_ERROR",
+   "gpu",
+   "显卡任务调度出错，通常是显卡驱动问题。"
+  ],
+  "292": [
+   "WHEA_UNCORRECTABLE_ERROR",
+   "hardware",
+   "硬件报告了无法纠正的错误，常见原因是 CPU / 内存超频、温度过高、电源供电不足或硬件故障。"
+  ],
+  "295": [
+   "PAGE_NOT_ZERO",
+   "memory",
+   "内存页数据异常，通常是内存故障。"
+  ],
+  "307": [
+   "DPC_WATCHDOG_VIOLATION",
+   "driver",
+   "驱动程序占用 CPU 时间过长，常见于硬盘（特别是固态硬盘固件）、存储控制器驱动或其他驱动。"
+  ],
+  "313": [
+   "KERNEL_SECURITY_CHECK_FAILURE",
+   "driver",
+   "内核检测到数据被破坏，常见原因是驱动程序问题，少数是内存故障。"
+  ],
+  "314": [
+   "KERNEL_MODE_HEAP_CORRUPTION",
+   "driver",
+   "内核堆被破坏，通常是驱动程序的问题（常见于显卡驱动）。"
+  ],
+  "321": [
+   "VIDEO_ENGINE_TIMEOUT_DETECTED",
+   "gpu",
+   "显卡引擎超时没有响应，常见原因是显卡驱动问题。"
+  ],
+  "340": [
+   "UNEXPECTED_STORE_EXCEPTION",
+   "disk",
+   "内存压缩存储出错，常见原因是硬盘问题或杀毒软件。"
+  ],
+  "351": [
+   "CONNECTED_STANDBY_WATCHDOG_TIMEOUT_LIVEDUMP",
+   "power",
+   "睡眠时有驱动没有及时响应。"
+  ],
+  "395": [
+   "SECURE_KERNEL_ERROR",
+   "driver",
+   "安全内核出错，常见于虚拟化、内核隔离与不兼容的驱动。"
+  ],
+  "456": [
+   "MANUALLY_INITIATED_POWER_BUTTON_HOLD",
+   "power",
+   "长按电源键强制重启触发的记录，通常说明电脑之前卡死了。"
+  ],
+  "3221226010": [
+   "STATUS_SYSTEM_PROCESS_TERMINATED",
+   "system",
+   "关键的系统进程出错，常见原因是系统文件损坏或更新失败。"
+  ]
+ },
+ "cats": {
+  "gpu": {
+   "title": "显卡驱动或显卡",
+   "advice": [
+    "到显卡厂商官网（NVIDIA、AMD、Intel）下载最新驱动；如果是更新驱动后开始蓝屏，在设备管理器中回滚驱动",
+    "可以先用 DDU 等工具彻底卸载旧驱动再安装新驱动",
+    "如果显卡超频过，恢复默认频率；检查显卡温度和机箱散热",
+    "台式机检查显卡的供电线是否插好、电源功率是否足够"
+   ]
+  },
+  "driver": {
+   "title": "驱动程序",
+   "advice": [
+    "更新或回滚最近安装、更新过的驱动（尤其是显卡、网卡、声卡、主板芯片组驱动）",
+    "暂时卸载杀毒软件、游戏加速器、VPN、虚拟光驱、游戏反作弊等会安装内核驱动的软件，看是否还蓝屏",
+    "用「深度分析」找出导致蓝屏的具体驱动"
+   ]
+  },
+  "memory": {
+   "title": "内存",
+   "advice": [
+    "运行 Windows 内存诊断检查内存",
+    "如果开启了 XMP / EXPO 或内存超频，先关闭再观察",
+    "台式机可以把内存条拔下来清理金手指后重新插好，或者逐条测试"
+   ]
+  },
+  "disk": {
+   "title": "硬盘",
+   "advice": [
+    "检查硬盘错误（chkdsk），并用硬盘检测工具查看健康状况",
+    "到硬盘厂商官网更新固态硬盘固件",
+    "台式机检查硬盘数据线和电源线；尽快备份重要文件"
+   ]
+  },
+  "system": {
+   "title": "系统文件",
+   "advice": [
+    "运行 DISM 和 SFC 修复系统文件",
+    "如果是装了某个更新后开始蓝屏，可以在「设置 → Windows 更新 → 更新历史记录 → 卸载更新」中卸载它"
+   ]
+  },
+  "hardware": {
+   "title": "硬件（CPU、主板、电源、散热）",
+   "advice": [
+    "如果超频或降压过，恢复 BIOS 默认设置",
+    "检查 CPU 和显卡温度，清理灰尘、检查风扇",
+    "更新主板 BIOS",
+    "电源老化或功率不足也会导致这类错误"
+   ]
+  },
+  "power": {
+   "title": "睡眠、唤醒和电源管理",
+   "advice": [
+    "更新显卡、网卡、USB 和芯片组驱动",
+    "在设备管理器中对网卡、USB 设备取消勾选「允许计算机关闭此设备以节约电源」",
+    "暂时关闭「快速启动」（控制面板 → 电源选项 → 选择电源按钮的功能）"
+   ]
+  }
+ },
+ "drivers": [
+  [
+   "^nvlddmkm|^nvhda|^nvvad",
+   "NVIDIA 显卡驱动",
+   "gpu"
+  ],
+  [
+   "^(atikmdag|atikmpag|amdkmdag|amdkmpfd|amdwddmg)",
+   "AMD 显卡驱动",
+   "gpu"
+  ],
+  [
+   "^(igdkmd|igdkmdn|igdkmdnd|igfx)",
+   "Intel 核显驱动",
+   "gpu"
+  ],
+  [
+   "^(dxgkrnl|dxgmms|watchdog)",
+   "Windows 图形内核（通常由显卡驱动引起）",
+   "gpu"
+  ],
+  [
+   "^(rt640x64|rt68cx21|rtwlan|rtkvhd|rtux64w10|rtl8|rtwlane)",
+   "Realtek 网卡或声卡驱动",
+   "driver"
+  ],
+  [
+   "^(netwtw|netwbw|e1d|e1r|e2f)",
+   "Intel 网卡驱动",
+   "driver"
+  ],
+  [
+   "^(bcmwl|bcm)",
+   "Broadcom 网卡驱动",
+   "driver"
+  ],
+  [
+   "^(athw|qcamain|qca)",
+   "Qualcomm / Atheros 无线网卡驱动",
+   "driver"
+  ],
+  [
+   "^(tcpip|ndis|netio|afd|fwpkclnt)",
+   "Windows 网络组件（通常由网卡、VPN、加速器或杀毒软件的驱动引起）",
+   "driver"
+  ],
+  [
+   "^(storahci|stornvme|storport|iastor|iastora|iastorac|nvme|ataport|classpnp|disk)\\.sys",
+   "硬盘或存储控制器驱动",
+   "disk"
+  ],
+  [
+   "^ntfs\\.sys",
+   "NTFS 文件系统（常见于硬盘问题）",
+   "disk"
+  ],
+  [
+   "^(vgk|vgc)\\.sys",
+   "Valorant Vanguard 反作弊",
+   "driver"
+  ],
+  [
+   "^(easyanticheat|eac)",
+   "EasyAntiCheat 反作弊",
+   "driver"
+  ],
+  [
+   "^bedaisy",
+   "BattlEye 反作弊",
+   "driver"
+  ],
+  [
+   "^(ace-base|ace-game|acebase|tessafe|tp|ts.*flt|tsfltmgr|tsksp|qmudisk|qqprotect)",
+   "腾讯游戏反作弊或腾讯安全组件",
+   "driver"
+  ],
+  [
+   "^(360|bapidrv|hookport)",
+   "360 安全软件",
+   "driver"
+  ],
+  [
+   "^(sysdiag|hrwfpdrv|hrdevmon|hrfwdrv)",
+   "火绒安全软件",
+   "driver"
+  ],
+  [
+   "^(klif|kneps|klflt)",
+   "卡巴斯基安全软件",
+   "driver"
+  ],
+  [
+   "^(aswsp|aswsnx|aswarpot|avgsp)",
+   "Avast / AVG 安全软件",
+   "driver"
+  ],
+  [
+   "^(wintun|tap0901|tapwindows|wireguard|ovpn|npcap|vmnetadapter)",
+   "VPN、加速器或虚拟网卡",
+   "driver"
+  ],
+  [
+   "^(vbox|vmx86|vmci|vmmemctl|hvservice)",
+   "虚拟机软件",
+   "driver"
+  ],
+  [
+   "^(win32k|win32kbase|win32kfull)",
+   "Windows 图形子系统（常见于显卡驱动或系统文件问题）",
+   "gpu"
+  ],
+  [
+   "^(memory_corruption|hardware|hardware_ram)",
+   "内存或硬件故障",
+   "memory"
+  ],
+  [
+   "^(ntoskrnl|ntkrnlmp|hal)\\.?",
+   "Windows 内核（只定位到内核，通常是硬件、内存或其他驱动的问题）",
+   "hardware"
+  ],
+  [
+   "^(acpi|intelppm|amdppm|pci)\\.sys",
+   "主板 / 电源管理驱动（更新芯片组驱动和 BIOS）",
+   "hardware"
+  ],
+  [
+   "^(usbxhci|ucx01000|usbhub3|usbport|usbccgp)",
+   "USB 控制器或 USB 设备",
+   "power"
+  ],
+  [
+   "^(hdaudbus|portcls|ks\\.sys|ksthunk)",
+   "声卡驱动",
+   "driver"
+  ]
+ ]
+}

@@ -89,6 +89,8 @@ h1 { margin: 0; font-size: 22px; }
 .chip i { font-style: normal; opacity: .7; margin-left: 2px; }
 .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .search, .select { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 10px; }
+/* 不用系统自带的下拉框外观（各系统差别很大），自己画箭头 */
+.select { -webkit-appearance: none; appearance: none; padding-right: 28px; background: var(--panel2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238b93a7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center; }
 .search { width: 240px; }
 .search:focus { outline: none; border-color: var(--accent); }
 

@@ -1,0 +1,123 @@
+# Rust 版：编译、打包，并在各系统上检查能否从已发布的 Electron 版升级上来、功能结果是否与 JS 版一致
+# 推送到 rust-tauri 分支时运行；只编译和测试，不发布
+name: Rust Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [rust-tauri]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+  OLD_VERSION: '1.13.1'
+  NEW_VERSION: '1.99.0' # 只用于测试，比已发布的版本都新
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 'Windows x64',          os: windows-latest,   platform: win,   arch: x64,   target: x86_64-pc-windows-msvc }
+          - { name: 'Windows x86 (32-bit)', os: windows-latest,   platform: win,   arch: ia32,  target: i686-pc-windows-msvc }
+          - { name: 'Windows ARM64',        os: windows-latest,   platform: win,   arch: arm64, target: aarch64-pc-windows-msvc }
+          - { name: 'macOS',                os: macos-latest,     platform: mac,   arch: arm64, target: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+          # 在 Ubuntu 22.04 上编译，生成的程序可以在 22.04 及更新的系统上运行
+          - { name: 'Linux x64',            os: ubuntu-22.04,     platform: linux, arch: x64,   target: x86_64-unknown-linux-gnu,  deb: amd64, img: x86_64 }
+          - { name: 'Linux ARM64',          os: ubuntu-22.04-arm, platform: linux, arch: arm64, target: aarch64-unknown-linux-gnu, deb: arm64, img: arm64 }
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable && rustup target add $(echo "${{ matrix.target }}" | tr ',' ' ')
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: rust-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+
+      - name: Install Linux libraries
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb imagemagick xdg-utils file
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set test version
+        run: npm version ${{ env.NEW_VERSION }} --no-git-tag-version
+
+      - name: Build and package
+        run: node scripts/rust-dist.js ${{ matrix.platform }} ${{ matrix.arch }}
+
+      - name: Package Intel version
+        if: matrix.platform == 'mac'
+        run: node scripts/rust-dist.js mac x64
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+            dist/*.AppImage
+            dist/*.deb
+
+      - name: Upgrade test (Windows)
+        if: matrix.platform == 'win' && matrix.arch == 'x64'
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-win-upgrade.ps1 -OldVersion $env:OLD_VERSION -NewVersion $env:NEW_VERSION -Setup "dist/AiTools-$env:NEW_VERSION-win-x64-setup.exe" -Portable "dist/AiTools-$env:NEW_VERSION-win-x64-portable.exe" -OutDir shots
+
+      - name: Upgrade test (Linux)
+        if: matrix.platform == 'linux'
+        run: xvfb-run -a -s '-screen 0 1280x860x24' dbus-run-session scripts/ci-linux-upgrade.sh $OLD_VERSION $NEW_VERSION ${{ matrix.deb }} ${{ matrix.img }} shots
+
+      - name: Compare with the JS version
+        if: always() && (matrix.arch == 'x64' || matrix.platform == 'mac')
+        shell: bash
+        run: |
+          (cd src-tauri && cargo build --example call)
+          node scripts/rust-compare.js src-tauri/target/debug/examples/call
+
+      # 真实卸载、结束进程、修复等会改动系统的功能，只在这台一次性的机器上测试
+      - name: Try uninstall, kill, memory release and repair (Windows)
+        if: always() && matrix.platform == 'win' && matrix.arch == 'x64'
+        shell: bash
+        env:
+          AITOOLS_ALLOW_CHANGES: '1'
+        run: |
+          call=src-tauri/target/debug/examples/call
+          choco install 7zip.install -y --no-progress > /dev/null || true
+          powershell -NoProfile -Command "New-Item -Force 'HKCU:\Software\7-Zip' | Out-Null; New-Item -ItemType Directory -Force \"\$env:APPDATA\7-Zip\" | Out-Null"
+          $call uninstall '"7-Zip"' | node -e "const r=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(r,null,1));if(!r.result.ok||r.stillListed)process.exit(1)"
+          $call release null
+          $call repair '["flushDns"]' || true
+          $call fixdiag '{"issue":""}' | head -c 1500
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shots-${{ matrix.platform }}-${{ matrix.arch }}
+          path: shots
+          if-no-files-found: ignore

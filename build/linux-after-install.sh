@@ -1,5 +1,5 @@
 #!/bin/bash
-# deb 安装后运行（Rust 版不需要 Electron 的沙盒和 AppArmor 配置）
+# deb / rpm / pacman 安装后运行（Rust 版不需要 Electron 的沙盒和 AppArmor 配置）
 if type update-alternatives >/dev/null 2>&1; then
     if [ -L '/usr/bin/aitools' ] && [ -e '/usr/bin/aitools' ] && [ "$(readlink '/usr/bin/aitools')" != '/etc/alternatives/aitools' ]; then
         rm -f '/usr/bin/aitools'

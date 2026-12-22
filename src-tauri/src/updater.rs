@@ -5,6 +5,7 @@
 //! 各平台安装方式（耗时步骤都在退出前完成并显示进度）：
 //!   Windows 安装版：运行新的 NSIS 安装包（--updated），装完自动启动
 //!   Windows 免安装版 / Linux AppImage：复制到旧文件旁边 → 改名替换 → 启动
+//!   Windows 安装版 / Linux 优先使用快速更新（见 quick.rs）
 //!   macOS：zip 解压到 .app 所在文件夹 → 本进程退出 → 改名替换 .app（失败则还原）→ 启动
 use crate::api::user_data;
 use crate::util::*;
@@ -34,8 +35,8 @@ fn api_url() -> String {
 
 // ---------------- 更新源设置（userData/update-settings.json） ----------------
 fn settings_file() -> PathBuf { user_data().join("update-settings.json") }
-fn read_json(p: &Path) -> Value { std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null) }
-fn write_json(p: &Path, v: &Value) -> Result<(), String> {
+pub fn read_json(p: &Path) -> Value { std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null) }
+pub fn write_json(p: &Path, v: &Value) -> Result<(), String> {
     if let Some(d) = p.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
     std::fs::write(p, v.to_string()).map_err(|e| e.to_string())
 }
@@ -85,7 +86,7 @@ static CANCEL: AtomicBool = AtomicBool::new(false);
 #[derive(Clone)]
 struct Asset { name: String, url: String, size: u64, digest: String }
 #[derive(Default)]
-struct St { latest: Option<(String, Option<Asset>)>, downloaded: Option<(PathBuf, String, String)> } // downloaded: 文件、版本、文件名
+struct St { latest: Option<(String, Option<Asset>)>, quick: Option<(Value, Value)>, downloaded: Option<(PathBuf, String, String)> } // downloaded: 文件、版本、文件名
 static ST: LazyLock<Mutex<St>> = LazyLock::new(Default::default);
 
 /// 走系统代理设置（停顿超时由下载循环自己判断）
@@ -117,8 +118,8 @@ pub fn compare_ver(a: &str, b: &str) -> std::cmp::Ordering {
 
 // ---------------- 安装包选择 ----------------
 fn env_path(k: &str) -> Option<PathBuf> { std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from) }
-fn portable() -> Option<PathBuf> { if cfg!(windows) { env_path("PORTABLE_EXECUTABLE_FILE") } else { None } }
-fn arch() -> &'static str { if cfg!(target_arch = "aarch64") { "arm64" } else if cfg!(target_arch = "x86") { "ia32" } else { "x64" } }
+pub fn portable() -> Option<PathBuf> { if cfg!(windows) { env_path("PORTABLE_EXECUTABLE_FILE") } else { None } }
+pub fn arch() -> &'static str { if cfg!(target_arch = "aarch64") { "arm64" } else if cfg!(target_arch = "x86") { "ia32" } else { "x64" } }
 /// …/AiTools.app/Contents/MacOS/aitools → …/AiTools.app
 fn mac_bundle() -> Option<PathBuf> { std::env::current_exe().ok()?.ancestors().nth(3).map(|p| p.to_path_buf()).filter(|p| s(p).ends_with(".app")) }
 
@@ -131,9 +132,14 @@ fn pick(assets: &[Asset]) -> (Option<Asset>, Option<Asset>) {
     } else if cfg!(target_os = "macos") { (find(format!("mac-{a}.zip")), find(format!("mac-{a}.dmg"))) } else {
         let names: &[&str] = if a == "x64" { &["x64", "x86_64", "amd64"] } else { &["arm64", "aarch64"] };
         let by = |ext: &str| names.iter().find_map(|n| find(format!("linux-{n}.{ext}")));
-        let (img, deb) = (by("AppImage"), by("deb"));
-        (img.clone(), if env_path("APPIMAGE").is_some() { img } else { deb.or(img) })
+        let img = by("AppImage");
+        (img.clone(), if env_path("APPIMAGE").is_some() { img } else { by(package_kind()).or(img) })
     }
+}
+/// Linux：当前程序是用哪种软件包安装的（决定下载哪种安装包）
+fn package_kind() -> &'static str {
+    let exe = crate::quick::shell_exe().map(|p| s(&p)).unwrap_or_default();
+    [("deb", "dpkg-query", "-S"), ("rpm", "rpm", "-qf"), ("pacman", "pacman", "-Qo")].iter().find(|(_, c, a)| run(c, &[a, &exe], 10_000).code == 0).map_or("deb", |x| x.0)
 }
 fn writable(p: &Path) -> bool {
     #[cfg(unix)]
@@ -145,7 +151,7 @@ fn writable(p: &Path) -> bool {
 fn blocker() -> Option<String> {
     if cfg!(windows) { return if cfg!(debug_assertions) { Some("开发模式下不支持自动安装".into()) } else { None }; }
     if cfg!(target_os = "linux") {
-        let Some(t) = env_path("APPIMAGE") else { return Some("通过软件包（deb）安装的版本请下载新的安装包后安装".into()) };
+        let Some(t) = env_path("APPIMAGE") else { return Some(format!("通过软件包（{}）安装的版本请下载新的安装包后安装", package_kind())) };
         return if writable(&t) && t.parent().is_some_and(writable) { None } else { Some("没有权限替换当前的 AppImage 文件".into()) };
     }
     let Some(b) = mac_bundle() else { return Some("开发模式下不支持自动安装".into()) };
@@ -184,18 +190,35 @@ pub fn check() -> Value {
         size: a["size"].as_u64().unwrap_or(0), digest: str_of(a, "digest").trim_start_matches("sha256:").to_lowercase() }).collect();
     let (cur, ver) = (version(), str_of(&d, "tag_name").trim_start_matches(['v', 'V']).to_string());
     let (install, manual) = pick(&assets);
-    let block = if install.is_some() { blocker() } else { Some("没有找到适合当前系统的安装包".into()) };
+    // 快速更新：说明文件的签名有效、外壳没变时，只下载程序本体
+    let (mut quick, mut note) = (None, String::new());
+    let has = compare_ver(&ver, &cur).is_gt();
+    if let Some(q) = assets.iter().find(|a| a.name == format!("AiTools-{ver}-quick.json")).filter(|_| has && crate::quick::supported()) {
+        let direct = if via { None } else { get(&q.url, 8000, false).ok().filter(|r| r.0 == 200) };
+        let text = direct.or_else(|| if src.source == "github" { None } else { get(&src.wrap(&q.url), 15000, false).ok().filter(|r| r.0 == 200) });
+        match text.ok_or_else(|| "快速更新的说明文件下载失败".to_string()).and_then(|t| crate::quick::usable(&t.1, &ver)) {
+            Ok((m, e)) => match assets.iter().find(|a| a.name == str_of(&e, "file")) {
+                // 大小和 SHA-256 以带签名的说明文件为准
+                Some(a) => quick = Some((Asset { size: e["size"].as_u64().unwrap_or(0), digest: str_of(&e, "sha256").into(), ..a.clone() }, m, e)),
+                None => note = "没有找到快速更新包".into(),
+            },
+            Err(e) => note = e,
+        }
+    }
+    let hot = quick.is_some();
+    let (install, quick) = match quick { Some((a, m, e)) => (Some(a), Some((m, e))), None => (install, None) };
+    let block = if hot { None } else if install.is_some() { blocker() } else { Some("没有找到适合当前系统的安装包".into()) };
     let page = str_of(&d, "html_url");
     // Release 正文里 <!-- i18n --> 之后是英文和日文日志，<!-- downloads --> 之后是下载说明；界面只显示中文日志
     let notes = str_of(&d, "body").split("<!-- downloads -->").next().unwrap().split("<!-- i18n -->").next().unwrap();
     static CUT: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?m)^##\s*(?:下载|Download)\s*$").unwrap());
     static HEAD: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?m)^##\s*更新日志\s*$").unwrap());
     let notes = HEAD.replace(CUT.split(notes).next().unwrap_or(""), "").trim().to_string();
-    let r = json!({ "hot": false, "hotNote": "", "current": cur, "latest": ver, "hasUpdate": compare_ver(&ver, &cur).is_gt(), "notes": notes, "publishedAt": d["published_at"], "pageUrl": page,
+    let r = json!({ "hot": hot, "hotNote": note, "current": cur, "latest": ver, "hasUpdate": has, "notes": notes, "publishedAt": d["published_at"], "pageUrl": page,
         "manualUrl": manual.map(|m| if via { src.wrap(&m.url) } else { m.url }).unwrap_or_else(|| page.into()),
         "mirror": if via { json!(src.host()) } else { Value::Null }, "source": src.source,
         "assetName": install.as_ref().map(|a| a.name.clone()), "assetSize": install.as_ref().map(|a| a.size).unwrap_or(0), "canAutoInstall": block.is_none(), "blocker": block });
-    ST.lock().unwrap().latest = Some((ver, install));
+    { let mut st = ST.lock().unwrap(); st.latest = Some((ver, install)); st.quick = quick; }
     r
 }
 
@@ -281,9 +304,9 @@ fn download_once(url: &str, part: &Path, asset: &Asset, on: Progress) -> Result<
 
 // ---------------- 安装 ----------------
 fn pending_file() -> PathBuf { user_data().join("update-pending.json") }
-fn error_file() -> PathBuf { user_data().join("update-error.txt") }
+pub fn error_file() -> PathBuf { user_data().join("update-error.txt") }
 #[cfg(unix)]
-fn shq(x: &str) -> String { format!("'{}'", x.replace('\'', "'\\''")) }
+pub fn shq(x: &str) -> String { format!("'{}'", x.replace('\'', "'\\''")) }
 
 #[cfg(any(windows, target_os = "linux"))]
 fn copy_progress(src: &Path, dst: &Path, on: &dyn Fn(f64)) -> Result<(), String> {
@@ -303,19 +326,21 @@ fn copy_progress(src: &Path, dst: &Path, on: &dyn Fn(f64)) -> Result<(), String>
     Ok(())
 }
 #[cfg(unix)]
-fn detached(script: &str) -> Result<(), String> {
+pub fn detached(script: &str) -> Result<(), String> {
     use std::os::unix::process::CommandExt;
     Command::new("/bin/bash").args(["-c", script]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// 返回结果；ok 为 true 时调用方应在 0.8 秒后退出应用
 pub fn install(on: Progress) -> Value {
-    let Some((file, ver, _)) = ST.lock().unwrap().downloaded.clone().filter(|d| d.0.exists()) else { return json!({ "error": "安装包不存在，请重新下载" }) };
-    if let Some(b) = blocker() { return json!({ "error": b }); }
+    let Some((file, ver, name)) = ST.lock().unwrap().downloaded.clone().filter(|d| d.0.exists()) else { return json!({ "error": "安装包不存在，请重新下载" }) };
+    // 下载的是快速更新包时，用对应的说明安装
+    let quick = ST.lock().unwrap().quick.clone().filter(|q| str_of(&q.1, "file") == name && str_of(&q.0, "version") == ver);
+    if let Some(b) = blocker().filter(|_| quick.is_none()) { return json!({ "error": b }); }
     let _ = std::fs::remove_file(error_file());
     let step = |n: &str, p: f64| on(json!({ "step": n, "percent": p.clamp(0.0, 100.0).round() }));
-    if let Err(e) = write_json(&pending_file(), &json!({ "from": version(), "to": ver, "at": now_ms() as u64 })) { return json!({ "error": e }); }
-    let r = install_platform(&file, &ver, &step);
+    if let Err(e) = write_json(&pending_file(), &json!({ "from": version(), "to": ver, "at": now_ms() as u64, "hot": quick.is_some() })) { return json!({ "error": e }); }
+    let r = match &quick { Some((m, e)) => crate::quick::install(&file, m, e, &step).map(|_| false), None => install_platform(&file, &ver, &step) };
     match r { Ok(external) => json!({ "ok": true, "external": external }), Err(e) => { let _ = std::fs::remove_file(pending_file()); json!({ "error": e }) } }
 }
 
@@ -380,6 +405,7 @@ fn install_platform(file: &Path, ver: &str, step: &dyn Fn(&str, f64)) -> Result<
 
 /// 启动时调用一次：上次更新是否成功（包括从 Electron 版升级上来的记录），读完即删除
 pub fn take_result() -> Value {
+    crate::quick::confirm();
     let p = read_json(&pending_file());
     if p.is_null() { return Value::Null; }
     let err = std::fs::read_to_string(error_file()).unwrap_or_default().trim_start_matches('\u{feff}').trim().to_string();
@@ -390,9 +416,9 @@ pub fn take_result() -> Value {
     let now = version();
     if compare_ver(&now, to).is_ge() {
         clean_electron_files();
-        return json!({ "ok": true, "from": p["from"], "version": now, "hot": false });
+        return json!({ "ok": true, "from": p["from"], "version": now, "hot": p["hot"] == json!(true) });
     }
-    json!({ "ok": false, "from": p["from"], "to": to, "current": now, "error": if err.is_empty() { "新版本没有安装成功（安装程序可能被取消或关闭）".into() } else { err }, "pageUrl": format!("https://github.com/{REPO}/releases/tag/v{to}") })
+    json!({ "ok": false, "from": p["from"], "to": to, "current": now, "error": if !err.is_empty() { err } else if p["hot"] == json!(true) && crate::quick::failed(to) { "新版本没能启动，已恢复到原来的版本。再次更新时会改用安装包".into() } else { "新版本没有安装成功（安装程序可能被取消或关闭）".into() }, "pageUrl": format!("https://github.com/{REPO}/releases/tag/v{to}") })
 }
 
 /// 更新成功后，删除 Electron 版留在数据目录里的浏览器缓存和快速更新文件（设置文件保留）

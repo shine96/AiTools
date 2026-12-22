@@ -1,6 +1,6 @@
 # 自动编译并发布安装包
 # - 推送 v* 标签（如 v1.0.0）：编译全部版本（Windows、macOS、Linux），并创建 GitHub Release 上传安装包
-# - 手动运行（Actions 页面 Run workflow）：只编译和测试，安装包（测试版本号 1.99.0）在本次运行的 Artifacts 中下载
+# - 手动运行（Actions 页面 Run workflow）：只编译和测试，安装包在本次运行的 Artifacts 中下载
 name: Build & Release
 
 on:
@@ -60,8 +60,14 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: List files
-        run: ls -lh artifacts
+      # 快速更新的说明文件，用 Secrets 里的 HOT_UPDATE_KEY 签名（说明见 src-tauri/src/quick.rs）
+      - name: Sign quick update
+        env:
+          HOT_UPDATE_KEY: ${{ secrets.HOT_UPDATE_KEY }}
+        run: node scripts/quick.js sign "${GITHUB_REF_NAME#v}" artifacts
+
+      - name: Check that all files are there
+        run: node scripts/check-assets.js "${GITHUB_REF_NAME#v}" artifacts signed
 
       # 从三个更新日志中取出本版本的一节，按中文、英文、日文的顺序放在 Release 正文最前面；
       # 应用内「检查更新」只显示 <!-- i18n --> 之前的中文日志，<!-- downloads --> 之后是下载说明

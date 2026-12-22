@@ -5,15 +5,17 @@
 # 产物（需要 Ubuntu 22.04、Debian 12 或同等的较新系统）：
 #   AppImage —— 单个文件，免安装，加上可执行权限即可运行，支持应用内自动更新
 #   deb      —— Debian / Ubuntu / Linux Mint 等
+#   rpm      —— Fedora / openSUSE 等
+#   pacman   —— Arch Linux / Manjaro 等
 name: Linux Build
 
 on:
   workflow_dispatch:
     inputs:
       targets:
-        description: '打包格式（空格分隔：AppImage deb）'
+        description: '打包格式（空格分隔：AppImage deb rpm pacman）'
         required: false
-        default: 'AppImage deb'
+        default: 'AppImage deb rpm pacman'
 
 permissions:
   contents: read
@@ -42,14 +44,14 @@ jobs:
 
       - name: Install Linux libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils file
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils file rpm libarchive-tools
 
       - name: Install dependencies
         run: npm ci
 
       - name: Build
         env:
-          TARGETS: ${{ inputs.targets || 'AppImage deb' }}
+          TARGETS: ${{ inputs.targets || 'AppImage deb rpm pacman' }}
         run: node scripts/rust-dist.js linux ${{ matrix.arch }} $TARGETS
 
       - name: Upload artifacts
@@ -60,3 +62,5 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
+            dist/*.rpm
+            dist/*.pacman

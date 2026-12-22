@@ -95,8 +95,8 @@ AiTools 会找出这些文件，说明每一项是什么，由你决定删哪些
 | Windows ARM64 | `AiTools-<版本>-win-arm64-setup.exe` | `AiTools-<版本>-win-arm64-portable.exe` |
 | macOS Apple 芯片（M1–M4） | `AiTools-<版本>-mac-arm64.dmg` | `AiTools-<版本>-mac-arm64.zip` |
 | macOS Intel 芯片 | `AiTools-<版本>-mac-x64.dmg` | `AiTools-<版本>-mac-x64.zip` |
-| Linux x64 | `AiTools-<版本>-linux-amd64.deb` | `AiTools-<版本>-linux-x86_64.AppImage` |
-| Linux ARM64 | `AiTools-<版本>-linux-arm64.deb` | `AiTools-<版本>-linux-arm64.AppImage` |
+| Linux x64 | `AiTools-<版本>-linux-amd64.deb`<br>`AiTools-<版本>-linux-x86_64.rpm`<br>`AiTools-<版本>-linux-x86_64.pacman` | `AiTools-<版本>-linux-x86_64.AppImage` |
+| Linux ARM64 | `AiTools-<版本>-linux-arm64.deb`<br>`AiTools-<版本>-linux-aarch64.rpm` | `AiTools-<版本>-linux-arm64.AppImage` |
 
 ### 首次打开
 
@@ -120,6 +120,8 @@ AiTools 会找出这些文件，说明每一项是什么，由你决定删哪些
 
 - 需要 Ubuntu 22.04、Debian 12 或同等的较新系统。系统较旧的话，请使用 [v1.13.1](https://github.com/shine96/AiTools/releases/tag/v1.13.1)，不要更新。
 - **deb**（Debian、Ubuntu、Linux Mint、深度 Deepin、统信 UOS 等）：用 `sudo apt install ./AiTools-<版本>-linux-amd64.deb` 安装，然后在应用菜单里打开 **AiTools**。
+- **rpm**（Fedora、openSUSE 等）：运行 `sudo dnf install ./AiTools-<版本>-linux-x86_64.rpm`。openSUSE 用 `sudo zypper install --allow-unsigned-rpm ./AiTools-<版本>-linux-x86_64.rpm`。
+- **pacman**（Arch Linux、Manjaro）：运行 `sudo pacman -U ./AiTools-<版本>-linux-x86_64.pacman`。
 - **AppImage**（任意发行版）：加上可执行权限后直接运行。AppImage 版可以在应用内自动更新。
 
   ```bash
@@ -237,6 +239,7 @@ AiTools 会在 Windows 任务栏右下角的通知区域（可能在 ^ 里）、
 每次启动时，AiTools 会去 GitHub 检查有没有新版本。有新版本时，会弹窗显示版本号和更新日志。
 
 - 点「立即更新」：AiTools 会自动下载适合你的系统和芯片的安装包，并显示下载进度，随时可以取消。下载完会校验文件的 SHA-256，然后自动安装并重新打开。
+  - **快速更新**：Linux 和 Windows 安装版只下载程序本体（约 4 MB），不运行安装程序。更新包带数字签名，通过镜像站下载也无法被篡改。新版本没能启动时会自动恢复到原来的版本。不能快速更新时会改用完整的安装包。
   - macOS 上需要应用放在「应用程序」文件夹里才能自动安装。否则按钮会变成「前往下载」，改为在浏览器中下载。
 - 点「稍后」：关闭弹窗。窗口右上角会保留一个「新版本」小提示，点它可以再次打开更新窗口。
 - 想手动检查，点左下角的「检查更新」。

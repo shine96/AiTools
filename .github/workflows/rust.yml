@@ -1,5 +1,5 @@
 # Rust 版：编译、打包，并在各系统上检查能否从已发布的 Electron 版升级上来、功能结果是否与 JS 版一致
-# - 改动代码（推送到 main 或 rust-tauri）、手动运行：编译并测试，安装包的版本号是 1.99.0，不要当正式版使用
+# - 改动代码（推送到 main 或 rust-tauri）、手动运行：编译并测试，安装包用 package.json 里的版本号，以后能正常收到更新
 # - 正式发布时由 release.yml 调用，用标签里的版本号编译，升级测试通过才会发布
 name: Build & Test
 
@@ -16,7 +16,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: '正式发布的版本号；留空时用测试版本号'
+        description: '正式发布的版本号；留空时用 package.json 里的版本号'
         type: string
         default: ''
 
@@ -30,7 +30,6 @@ concurrency:
 env:
   CSC_IDENTITY_AUTO_DISCOVERY: 'false'
   OLD_VERSION: '1.13.1'
-  NEW_VERSION: ${{ inputs.version || '1.99.0' }}
 
 jobs:
   build:
@@ -69,13 +68,18 @@ jobs:
 
       - name: Install Linux libraries
         if: matrix.platform == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb imagemagick xdg-utils file
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb imagemagick xdg-utils file rpm libarchive-tools
 
       - name: Install dependencies
         run: npm ci
 
       - name: Set version
-        run: npm version ${{ env.NEW_VERSION }} --no-git-tag-version --allow-same-version
+        shell: bash
+        run: |
+          if [ -n "$V" ]; then npm version "$V" --no-git-tag-version --allow-same-version; fi
+          echo "NEW_VERSION=$(node -p 'require("./package.json").version')" >> "$GITHUB_ENV"
+        env:
+          V: ${{ inputs.version }}
 
       - name: Build and package
         shell: bash
@@ -96,6 +100,9 @@ jobs:
             dist/*.zip
             dist/*.AppImage
             dist/*.deb
+            dist/*.rpm
+            dist/*.pacman
+            dist/*-quick-*.gz
 
       - name: Upgrade test (Windows)
         if: matrix.platform == 'win' && matrix.arch == 'x64'
@@ -107,6 +114,19 @@ jobs:
       - name: Upgrade test (Linux)
         if: matrix.platform == 'linux'
         run: scripts/ci-log.sh upgrade xvfb-run -a -s '-screen 0 1280x860x24' dbus-run-session scripts/ci-linux-upgrade.sh $OLD_VERSION $NEW_VERSION ${{ matrix.deb }} ${{ matrix.img }} shots
+
+      - name: Install, start and remove packages (Fedora, openSUSE, Debian, Arch)
+        if: matrix.platform == 'linux'
+        run: scripts/ci-log.sh packages scripts/ci-linux-pkg.sh $NEW_VERSION ${{ matrix.deb }}
+
+      # 编译两个开发版，用假的更新服务器走一遍；正式的升级测试在上面
+      - name: Quick update test
+        if: "!cancelled() && matrix.platform != 'mac' && matrix.arch == 'x64'"
+        shell: bash
+        run: |
+          run=; [ "$RUNNER_OS" = Linux ] && run="xvfb-run -a dbus-run-session"
+          scripts/ci-log.sh quick $run node scripts/quick-e2e.js
+          if [ "$RUNNER_OS" = Linux ]; then scripts/ci-log.sh quick-appimage $run node scripts/quick-e2e.js AppImage; fi
 
       - name: Compare with the JS version
         if: "!cancelled() && !inputs.version && (matrix.arch == 'x64' || matrix.platform == 'mac')"
@@ -150,5 +170,7 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: Check that all 14 files are there
-        run: node scripts/check-assets.js "$NEW_VERSION" artifacts
+      - name: Check that all files are there
+        env:
+          V: ${{ inputs.version }}
+        run: node scripts/check-assets.js "${V:-$(node -p 'require("./package.json").version')}" artifacts

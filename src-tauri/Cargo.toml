@@ -1,6 +1,6 @@
 [package]
 name = "aitools"
-version = "1.14.0"
+version = "1.15.0"
 description = "清理 AI Agent 工具产生的无用文件，扫描并一键卸载已安装软件（macOS / Windows / Linux）"
 authors = ["shine96"]
 license = "Apache-2.0"
@@ -37,6 +37,8 @@ rayon = "1"
 dirs = "6"
 encoding_rs = "0.8"
 sha2 = "0.10"
+ring = "0.17"
+flate2 = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-native-roots", "charset", "http2", "macos-system-configuration"] }
 
 [target.'cfg(unix)'.dependencies]

@@ -4,6 +4,17 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.15.0 - 2026-12-22
+
+- New: quick updates for the Rust version. An update downloads only the program itself (about 4 MB) and doesn't run an installer. The app restarts by itself afterwards.
+  - The installed Windows version replaces its program file directly, with no installer window. If it is installed in Program Files, the installer is still used.
+  - On Linux, the deb, rpm, pacman and AppImage versions can all update inside the app without an administrator password. The AppImage no longer downloads the full file of about 80 MB.
+  - The update package is digitally signed, so it can't be tampered with, even when downloaded through a mirror.
+  - If the new version can't start, the app goes back to the previous version by itself and uses the installer for that update.
+  - Available from this version on: install this version with the installer once, and later versions can use quick updates.
+  - Nothing changes for macOS and portable Windows, where a full update is only about 5 MB and already replaces the app by itself.
+- New: Linux packages in rpm format (Fedora, openSUSE and others, x64 and ARM64) and pacman format (Arch Linux and Manjaro, x64).
+
 ## 1.14.0 - 2026-12-22
 
 - **Linux users, read this first:** from this version on, Linux needs Ubuntu 22.04, Debian 12 or a similarly recent system. On an older system, stay on v1.13.1 and don't update, because the new version won't start.

@@ -95,8 +95,8 @@ AiTools はこうしたファイルを見つけて、それぞれが何なのか
 | Windows ARM64 | `AiTools-<ver>-win-arm64-setup.exe` | `AiTools-<ver>-win-arm64-portable.exe` |
 | macOS Apple シリコン（M1〜M4） | `AiTools-<ver>-mac-arm64.dmg` | `AiTools-<ver>-mac-arm64.zip` |
 | macOS Intel | `AiTools-<ver>-mac-x64.dmg` | `AiTools-<ver>-mac-x64.zip` |
-| Linux x64 | `AiTools-<ver>-linux-amd64.deb` | `AiTools-<ver>-linux-x86_64.AppImage` |
-| Linux ARM64 | `AiTools-<ver>-linux-arm64.deb` | `AiTools-<ver>-linux-arm64.AppImage` |
+| Linux x64 | `AiTools-<ver>-linux-amd64.deb`<br>`AiTools-<ver>-linux-x86_64.rpm`<br>`AiTools-<ver>-linux-x86_64.pacman` | `AiTools-<ver>-linux-x86_64.AppImage` |
+| Linux ARM64 | `AiTools-<ver>-linux-arm64.deb`<br>`AiTools-<ver>-linux-aarch64.rpm` | `AiTools-<ver>-linux-arm64.AppImage` |
 
 ### 初回起動
 
@@ -120,6 +120,8 @@ AiTools はこうしたファイルを見つけて、それぞれが何なのか
 
 - Ubuntu 22.04、Debian 12、または同程度に新しいシステムが必要です。古いシステムでは [v1.13.1](https://github.com/shine96/AiTools/releases/tag/v1.13.1) を使い、更新しないでください。
 - **deb**（Debian、Ubuntu、Linux Mint、deepin、UOS など）：`sudo apt install ./AiTools-<ver>-linux-amd64.deb` でインストールし、アプリメニューから **AiTools** を開きます。
+- **rpm**（Fedora、openSUSE など）：`sudo dnf install ./AiTools-<ver>-linux-x86_64.rpm` を実行します。openSUSE では `sudo zypper install --allow-unsigned-rpm ./AiTools-<ver>-linux-x86_64.rpm` を使います。
+- **pacman**（Arch Linux、Manjaro）：`sudo pacman -U ./AiTools-<ver>-linux-x86_64.pacman` を実行します。
 - **AppImage**（どのディストリビューションでも可）：実行権限を付けてそのまま実行します。AppImage 版はアプリ内で自動更新できます。
 
   ```bash
@@ -239,6 +241,7 @@ AiTools は、Windows のタスクバー右下の通知領域（^ の中にあ�
 AiTools は起動するたびに GitHub で新しいバージョンを確認します。見つかると、バージョン番号と更新履歴を表示します。
 
 - 「今すぐ更新」をクリックすると、お使いの OS とチップに合ったパッケージを AiTools が自動でダウンロードし、進行状況を表示します。ダウンロードはいつでもキャンセルできます。ダウンロード後にファイルの SHA-256 を検証し、自動でインストールしてアプリを開き直します。
+  - **クイックアップデート**：Linux と Windows のインストール版では、プログラム本体（約 4 MB）だけをダウンロードし、インストーラーは実行しません。更新パッケージにはデジタル署名があるため、ミラー経由でも改ざんできません。新しいバージョンが起動しない場合は、自動で元のバージョンに戻ります。クイックアップデートできない場合は、パッケージ全体を使って更新します。
   - macOS では、アプリが「アプリケーション」フォルダにある場合に自動インストールできます。そうでない場合はボタンが「ダウンロードページへ」に変わり、ブラウザでダウンロードします。
 - 「後で」をクリックするとウィンドウが閉じます。その後はウィンドウ右上に小さな「新しいバージョン」の表示が残り、クリックすると更新ウィンドウをもう一度開けます。
 - 手動で確認するときは、左下の「アップデートを確認」をクリックします。

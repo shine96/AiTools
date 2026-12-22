@@ -17,7 +17,7 @@ const TRIPLE = {
 }[platform]?.[arch];
 if (!TRIPLE) { console.error('用法：node scripts/rust-dist.js <win|mac|linux> <x64|ia32|arm64> [目标格式…]'); process.exit(1); }
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', cwd: ROOT, ...opts });
-const targets = only.length ? only : { win: ['nsis', 'portable'], mac: ['dmg', 'zip'], linux: ['AppImage', 'deb'] }[platform];
+const targets = only.length ? only : { win: ['nsis', 'portable'], mac: ['dmg', 'zip'], linux: ['AppImage', 'deb', 'rpm', ...(arch === 'x64' ? ['pacman'] : [])] }[platform];
 const stage = path.join(ROOT, 'dist', `rust-${platform}-${arch}`);
 const bin = path.join(ROOT, 'src-tauri', 'target', TRIPLE, 'release', platform === 'win' ? 'aitools.exe' : 'aitools');
 
@@ -37,6 +37,8 @@ const bin = path.join(ROOT, 'src-tauri', 'target', TRIPLE, 'release', platform =
       fs.mkdirSync(path.join(stage, 'resources')); // 打包 deb 时会往这里写文件
     }
   }
+  // 快速更新包（macOS 的 zip 已经很小，不需要）；签名在发布时进行，见 quick.js
+  if (platform !== 'mac' && !only.length) require('./quick').pack(bin, path.join(ROOT, 'dist'), pkg.version, `${platform}-${arch}`);
   const eb = targets.filter((t) => t !== 'AppImage');
   if (eb.length) {
     const { build, Platform, Arch } = require('electron-builder');
@@ -45,7 +47,12 @@ const bin = path.join(ROOT, 'src-tauri', 'target', TRIPLE, 'release', platform =
     // 不放入 elevate.exe：只有 electron-updater 会用到，而且便携版没有关闭它的选项
     require('app-builder-lib/out/targets/nsis/nsisUtil').CopyElevateHelper.prototype.addToArchive = async () => {};
     if (platform === 'linux') {
-      config.deb = { ...config.deb, depends: ['libwebkit2gtk-4.1-0', 'libgtk-3-0 | libgtk-3-0t64', 'libayatana-appindicator3-1'], afterInstall: 'build/linux-after-install.sh' };
+      const scripts = { afterInstall: 'build/linux-after-install.sh', afterRemove: 'build/linux-after-remove.sh' };
+      const cpu = arch === 'x64' ? 'x86_64' : 'aarch64';
+      config.deb = { ...config.deb, ...scripts, depends: ['libwebkit2gtk-4.1-0', 'libgtk-3-0 | libgtk-3-0t64', 'libayatana-appindicator3-1'] };
+      // rpm：Fedora 和 openSUSE 的软件包名称不同，所以按库文件声明依赖
+      config.rpm = { ...scripts, depends: ['libwebkit2gtk-4.1.so.0', 'libgtk-3.so.0', 'libayatana-appindicator3.so.1'].map((l) => l + '()(64bit)'), artifactName: `AiTools-\${version}-linux-${cpu}.\${ext}` };
+      config.pacman = { ...scripts, depends: ['webkit2gtk-4.1', 'gtk3', 'libayatana-appindicator'], artifactName: `AiTools-\${version}-linux-${cpu}.\${ext}` };
     }
     await build({ targets: P.createTarget(eb, Arch[arch]), prepackaged: packed, config, publish: 'never' });
   }
@@ -56,5 +63,5 @@ const bin = path.join(ROOT, 'src-tauri', 'target', TRIPLE, 'release', platform =
     fs.copyFileSync(path.join(dir, f), path.join(ROOT, 'dist', `AiTools-${pkg.version}-linux-${arch === 'x64' ? 'x86_64' : 'arm64'}.AppImage`));
   }
   fs.rmSync(stage, { recursive: true, force: true });
-  for (const n of fs.readdirSync(path.join(ROOT, 'dist'))) if (n.startsWith(`AiTools-${pkg.version}-${platform}-`)) console.log('  ' + n, (fs.statSync(path.join(ROOT, 'dist', n)).size / 1048576).toFixed(1) + ' MB');
+  for (const n of fs.readdirSync(path.join(ROOT, 'dist'))) if (n.startsWith(`AiTools-${pkg.version}-`)) console.log('  ' + n, (fs.statSync(path.join(ROOT, 'dist', n)).size / 1048576).toFixed(1) + ' MB');
 })().catch((e) => { console.error(e); process.exit(1); });

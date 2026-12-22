@@ -15,6 +15,7 @@ pub mod bsod;
 pub mod diskhealth;
 pub mod printer_share;
 pub mod printers;
+pub mod quick;
 pub mod sysfix;
 pub mod hardware;
 pub mod icons;
@@ -71,6 +72,8 @@ fn ensure_webview() -> bool {
 }
 
 pub fn run() {
+    #[cfg(unix)]
+    quick::boot();
     #[cfg(windows)]
     if !ensure_webview() { return; }
     tauri::Builder::default()

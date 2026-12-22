@@ -95,8 +95,8 @@ Get the latest version from the [**Releases page**](https://github.com/shine96/A
 | Windows ARM64 | `AiTools-<ver>-win-arm64-setup.exe` | `AiTools-<ver>-win-arm64-portable.exe` |
 | macOS Apple Silicon (M1–M4) | `AiTools-<ver>-mac-arm64.dmg` | `AiTools-<ver>-mac-arm64.zip` |
 | macOS Intel | `AiTools-<ver>-mac-x64.dmg` | `AiTools-<ver>-mac-x64.zip` |
-| Linux x64 | `AiTools-<ver>-linux-amd64.deb` | `AiTools-<ver>-linux-x86_64.AppImage` |
-| Linux ARM64 | `AiTools-<ver>-linux-arm64.deb` | `AiTools-<ver>-linux-arm64.AppImage` |
+| Linux x64 | `AiTools-<ver>-linux-amd64.deb`<br>`AiTools-<ver>-linux-x86_64.rpm`<br>`AiTools-<ver>-linux-x86_64.pacman` | `AiTools-<ver>-linux-x86_64.AppImage` |
+| Linux ARM64 | `AiTools-<ver>-linux-arm64.deb`<br>`AiTools-<ver>-linux-aarch64.rpm` | `AiTools-<ver>-linux-arm64.AppImage` |
 
 ### First launch
 
@@ -120,6 +120,8 @@ The builds are not signed with a paid developer certificate, so the system may w
 
 - AiTools needs Ubuntu 22.04, Debian 12 or a similarly recent system. On an older system, use [v1.13.1](https://github.com/shine96/AiTools/releases/tag/v1.13.1) and don't update.
 - **deb** (Debian, Ubuntu, Linux Mint, deepin, UOS and others): install it with `sudo apt install ./AiTools-<ver>-linux-amd64.deb`, then open **AiTools** from the app menu.
+- **rpm** (Fedora, openSUSE and others): run `sudo dnf install ./AiTools-<ver>-linux-x86_64.rpm`. On openSUSE, use `sudo zypper install --allow-unsigned-rpm ./AiTools-<ver>-linux-x86_64.rpm`.
+- **pacman** (Arch Linux, Manjaro): run `sudo pacman -U ./AiTools-<ver>-linux-x86_64.pacman`.
 - **AppImage** (any distribution): make it executable and run it. The AppImage version updates itself in the app.
 
   ```bash
@@ -239,6 +241,7 @@ AiTools shows an icon in the Windows notification area (it may be under the ^ ar
 AiTools checks GitHub for a new version each time it starts. When one is found, it shows the version number and the changelog.
 
 - Click **Update Now**. AiTools downloads the right package for your system and chip, showing the progress. You can cancel the download at any time. The file's SHA-256 checksum is verified. The app then installs the update and reopens by itself.
+  - **Quick updates**: on Linux and the installed Windows version, only the program itself (about 4 MB) is downloaded and no installer runs. The package is digitally signed, so it can't be tampered with, even through a mirror. If the new version can't start, the app goes back to the previous one by itself. When a quick update isn't possible, the full package is used instead.
   - On macOS this works when the app is in your **Applications** folder. If it isn't, the button changes to **Go to Download** and opens the download in your browser.
 - Click **Later** to dismiss the window. A small **New version** badge then stays at the top right of the window; click it to open the update window again.
 - To check by hand, click **Check for Updates** at the bottom left.

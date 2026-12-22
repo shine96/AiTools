@@ -70,6 +70,7 @@
     setUpdateSource: (v) => call('update:setSource', v),
     onProgress: (cb) => listeners.progress.push(cb),
     onTray: (cb) => listeners.tray.push(cb),
+    setTheme: (theme, base) => call('ui:theme', { theme, base }),
     trayNotify: (title, body) => call('tray:notify', { title, body }),
   };
   // WebView 不支持 -webkit-app-region：顶栏空白处按下鼠标时拖动窗口，双击最大化

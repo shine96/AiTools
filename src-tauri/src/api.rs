@@ -198,6 +198,7 @@ fn dispatch(app: &AppHandle, ch: &str, a: Value) -> R {
         "update:open" => { let u = a.as_str().unwrap_or(""); if updater::url_allowed(u) { let _ = app.opener().open_url(u, None::<&str>); } Value::Null }
         "update:getSource" => updater::get_source(),
         "update:setSource" => updater::set_source(&a),
+        "ui:theme" => { crate::tray::set_theme(app, str_of(&a, "theme"), str_of(&a, "base")); Value::Null }
         "tray:notify" => { crate::tray::notify_hidden(app, str_of(&a, "title"), str_of(&a, "body")); Value::Null }
         _ => return Err(format!("未知的功能：{ch}")),
     })

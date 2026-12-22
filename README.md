@@ -227,6 +227,10 @@ If the host asks for a password, click **Open Host** and sign in with an account
 4. Tick the recommended checks (crash dumps, chkdsk, DISM, SFC, memory test) and click **Run Selected**.
 5. To get help from someone else, click **Export Blue Screen Files**. A folder with the dump files and the diagnosis opens on the desktop.
 
+### Change the theme
+
+Pick a theme in the bottom-left corner: follow the system (default), light or dark. A limited Christmas theme is available until December 31, 2026. After that, AiTools goes back to your previous theme by itself.
+
 ### Tray and background running
 
 AiTools shows an icon in the Windows notification area (it may be under the ^ arrow), the macOS menu bar or the Linux system tray.

@@ -5,7 +5,8 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::window::Color;
+use tauri::{AppHandle, Manager, Theme};
 use tauri_plugin_notification::NotificationExt;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -13,11 +14,29 @@ static TO_TRAY: AtomicBool = AtomicBool::new(true);
 
 fn file() -> std::path::PathBuf { api::user_data().join("app-settings.json") }
 fn load() -> Value { std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).filter(|v: &Value| v.is_object()).unwrap_or_else(|| json!({})) }
-fn save(k: &str, v: bool) {
+fn save(k: &str, v: impl Into<Value>) {
     let mut j = load();
-    j[k] = json!(v);
+    j[k] = v.into();
     let _ = std::fs::create_dir_all(api::user_data());
     let _ = std::fs::write(file(), j.to_string());
+}
+
+/// 界面主题：{ theme, base }，base 是圣诞主题结束后要恢复的主题
+pub fn theme() -> Value { let j = load(); json!({ "theme": j["theme"], "base": j["themeBase"] }) }
+pub fn set_theme(app: &AppHandle, theme: &str, base: &str) {
+    if !["auto", "light", "dark", "xmas"].contains(&theme) || !["auto", "light", "dark"].contains(&base) { return; }
+    save("theme", theme);
+    save("themeBase", base);
+    apply_theme(app);
+}
+/// 让窗口标题栏、系统控件和窗口底色与主题一致
+pub fn apply_theme(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let j = load();
+    let name = j["theme"].as_str().unwrap_or("auto");
+    let _ = w.set_theme(match name { "light" => Some(Theme::Light), "dark" | "xmas" => Some(Theme::Dark), _ => None });
+    let dark = match name { "light" => false, "dark" | "xmas" => true, _ => w.theme().map(|t| t == Theme::Dark).unwrap_or(true) };
+    let _ = w.set_background_color(Some(if name == "xmas" { Color(0x10, 0x20, 0x1a, 0xff) } else if dark { Color(0x11, 0x11, 0x13, 0xff) } else { Color(0xff, 0xff, 0xff, 0xff) }));
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
@@ -29,8 +48,13 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         &PredefinedMenuItem::separator(app)?, &keep, &PredefinedMenuItem::separator(app)?,
         &MenuItem::with_id(app, "quit", "退出 AiTools", true, None::<&str>)?,
     ])?;
-    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
-    TrayIconBuilder::with_id("main").icon(icon).tooltip("AiTools").menu(&menu)
+    let b = TrayIconBuilder::with_id("main");
+    // macOS 菜单栏用单色图标，系统会按菜单栏的深浅自动变色
+    #[cfg(target_os = "macos")]
+    let b = b.icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray-mac.png"))?);
+    #[cfg(not(target_os = "macos"))]
+    let b = b.icon(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?);
+    b.tooltip("AiTools").menu(&menu)
         // Windows / Linux：单击打开窗口、右键是菜单；macOS 单击就显示菜单
         .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(move |app, e| match e.id().as_ref() {

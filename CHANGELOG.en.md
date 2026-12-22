@@ -4,6 +4,13 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.16.0 - 2026-12-22
+
+- New: themes. Switch between **System**, **Light** and **Dark** in the bottom-left corner. The default follows your system; until now the app was always dark.
+- New: a **limited Christmas theme**, available until December 31. After that, the app goes back to your previous theme by itself. The falling snow is hidden if your system is set to reduce motion.
+- Improved: a redesigned, simpler interface. Extra borders, color blocks and gradients are gone in favor of white space and thin lines, and color is only used for warnings and status.
+- Improved: a new app icon and new icons throughout the interface. The macOS menu bar icon is now monochrome and adapts to a light or dark menu bar.
+
 ## 1.15.0 - 2026-12-22
 
 - New: quick updates for the Rust version. An update downloads only the program itself (about 4 MB) and doesn't run an installer. The app restarts by itself afterwards.

@@ -32,9 +32,7 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 fn create_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let b = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("AiTools").inner_size(1180.0, 780.0).min_inner_size(960.0, 600.0).center()
-        .theme(Some(tauri::Theme::Dark))
-        .background_color(tauri::window::Color(0x0f, 0x11, 0x15, 0xff))
-        .initialization_script(include_str!("shim.js"));
+        .initialization_script(format!("window.__aitoolsTheme={};{}", tray::theme(), include_str!("shim.js")));
     // macOS 保留红绿灯按钮，标题栏透明
     #[cfg(target_os = "macos")]
     let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
@@ -45,6 +43,7 @@ fn create_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         None => b,
     };
     b.build()?;
+    tray::apply_theme(app);
     Ok(())
 }
 pub fn show_window(app: &tauri::AppHandle) {

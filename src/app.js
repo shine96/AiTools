@@ -82,7 +82,6 @@ new MutationObserver(syncOverlay).observe(document.body, { subtree: true, attrib
 
 api.env().then((e) => {
   ENV = e;
-  document.body.classList.toggle('overlay-titlebar', e.platform !== 'darwin');
   const isWin = e.platform === 'win32';
   $('#envInfo').textContent = `${isWin ? 'Windows' : e.platform === 'darwin' ? 'macOS' : 'Linux'} · v${e.version}`;
   const tn = e.platform === 'darwin' ? '废纸篓' : '回收站';
@@ -190,7 +189,7 @@ function updateJunkSummary() {
   const sel = selectedJunk();
   const total = junkGroups.reduce((a, g) => a + g.size, 0);
   const s = sel.reduce((a, i) => a + i.size, 0);
-  $('#junkSummary').innerHTML = `共发现 <b>${fmt(total)}</b>，已选 <b style="color:var(--accent2)">${sel.length}</b> 项 / <b style="color:var(--accent2)">${fmt(s)}</b>`;
+  $('#junkSummary').innerHTML = `共发现 <b>${fmt(total)}</b>，已选 <b style="color:var(--strong)">${sel.length}</b> 项 / <b style="color:var(--strong)">${fmt(s)}</b>`;
   $('#btnClean').disabled = sel.length === 0;
   $('#btnClean').textContent = `清理选中 (${fmt(s)})`;
 }
@@ -415,7 +414,7 @@ function updateGroupState() {
 function updateAppsSummary() {
   const sel = apps.filter((a) => selectedApps.has(a.id));
   const s = sel.reduce((x, a) => x + (a.size || 0), 0);
-  $('#appsSummary').innerHTML = `显示 ${visibleApps().length} / ${apps.length} 个软件` + (sel.length ? `，已选 <b style="color:var(--accent2)">${sel.length}</b> 个（${fmt(s)}）` : '');
+  $('#appsSummary').innerHTML = `显示 ${visibleApps().length} / ${apps.length} 个软件` + (sel.length ? `，已选 <b style="color:var(--strong)">${sel.length}</b> 个（${fmt(s)}）` : '');
   $('#btnBatchUninstall').disabled = !sel.length;
   $('#btnBatchUninstall').textContent = sel.length ? `一键卸载选中 (${sel.length})` : '一键卸载选中';
   const vis = visibleApps().filter(bulkSelectable);
@@ -691,7 +690,7 @@ const procBulk = (p) => p.killable;
 function updateMemSummary() {
   const sel = procs.filter((p) => selectedProcs.has(p.id));
   const total = sel.reduce((x, p) => x + p.mem, 0);
-  $('#memSummary').innerHTML = `显示 ${visibleProcs().length} / ${procs.length} 组进程` + (sel.length ? `，已选 <b style="color:var(--accent2)">${sel.length}</b> 组（约 ${fmt(total)}）` : '');
+  $('#memSummary').innerHTML = `显示 ${visibleProcs().length} / ${procs.length} 组进程` + (sel.length ? `，已选 <b style="color:var(--strong)">${sel.length}</b> 组（约 ${fmt(total)}）` : '');
   $('#btnMemKill').disabled = !sel.length;
   $('#btnMemKill').textContent = sel.length ? `结束选中进程 (${sel.length})` : '结束选中进程';
   const vis = visibleProcs().filter(procBulk);

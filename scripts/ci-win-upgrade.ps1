@@ -1,6 +1,7 @@
 ﻿# 在一次性的 Windows 测试机上运行：安装已发布的 Electron 版，再按旧版应用内更新的方式运行新安装包，检查能否平滑升级
 param([string]$OldVersion, [string]$NewVersion, [string]$Setup, [string]$Portable, [string]$OutDir)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $bad = 0
 function Check([string]$name, $ok, $detail) { if ($ok) { "OK   $name  $detail" } else { $script:bad++; "FAIL $name  $detail" } }
 function Shot([string]$name) {
@@ -17,7 +18,7 @@ $data = Join-Path $env:APPDATA 'AiTools'
 $old = Join-Path $env:TEMP "AiTools-$OldVersion-win-x64-setup.exe"
 Invoke-WebRequest -UseBasicParsing "https://github.com/shine96/AiTools/releases/download/v$OldVersion/AiTools-$OldVersion-win-x64-setup.exe" -OutFile $old
 Start-Process $old -ArgumentList '/S', '/currentuser' -Wait
-$e1 = Entries
+$e1 = @(Entries)
 Check '安装 Electron 版' ($e1.Count -eq 1) "$($e1.DisplayName) $($e1.DisplayVersion) $($e1.PSChildName)"
 $exe = ($e1[0].DisplayIcon -replace ',\d+$', '').Trim('"')
 $dir = Split-Path $exe
@@ -31,15 +32,15 @@ Pending $OldVersion
 Start-Process $Setup -ArgumentList '--updated', '--force-run', '/currentuser'
 Start-Sleep 1
 Get-Process AiTools -ErrorAction SilentlyContinue | Stop-Process -Force
-Check '升级完成' (WaitFor { -not (Test-Path "$dir\resources\app.asar") -and (Test-Path $exe) -and (Entries)[0].DisplayVersion -eq $NewVersion } 120)
+Check '升级完成' (WaitFor { -not (Test-Path "$dir\resources\app.asar") -and (Test-Path $exe) -and @(Entries)[0].DisplayVersion -eq $NewVersion } 120)
 Check '新版自动启动并显示界面' (WaitFor { Get-Process AiTools -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } } 60)
 Check '界面已读取升级记录' (WaitFor { -not (Test-Path "$data\update-pending.json") } 60)
 Start-Sleep 3; Shot '2-new'
-$e2 = Entries
+$e2 = @(Entries)
 Check '卸载记录沿用同一条' ($e2.Count -eq 1 -and $e2[0].PSChildName -eq $e1[0].PSChildName) "$($e2.DisplayName) $($e2.DisplayVersion)"
 Check '安装位置不变' ((Test-Path $exe) -and (Get-Item $exe).Length -lt 40MB) "$([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB"
 Check '设置保留' ((Get-Content "$data\update-settings.json" -Raw) -match 'github')
-$lnk = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\AiTools.lnk", "$([Environment]::GetFolderPath('Desktop'))\AiTools.lnk") | Where-Object { Test-Path $_ }
+$lnk = @(@("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\AiTools.lnk", "$([Environment]::GetFolderPath('Desktop'))\AiTools.lnk") | Where-Object { Test-Path $_ })
 Check '快捷方式' ($lnk.Count -ge 1) ($lnk -join ', ')
 Check '安装程序已自动关闭' (WaitFor { -not (Get-Process | Where-Object { $_.Path -eq (Resolve-Path $Setup).Path }) } 20)
 Get-ChildItem $dir | ForEach-Object { "     $($_.Name) $($_.Length)" }

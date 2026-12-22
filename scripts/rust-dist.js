@@ -32,14 +32,17 @@ const bin = path.join(ROOT, 'src-tauri', 'target', TRIPLE, 'release', platform =
     // AITOOLS_SKIP_BUILD：只测试打包时使用已编译好的程序
     if (!process.env.AITOOLS_SKIP_BUILD) run('cargo', ['build', '--release', '--bin', 'aitools', '--features', 'tauri/custom-protocol', '--target', TRIPLE], { cwd: path.join(ROOT, 'src-tauri') });
     fs.copyFileSync(bin, path.join(stage, platform === 'win' ? 'AiTools.exe' : 'aitools'));
-    if (platform === 'linux') fs.chmodSync(path.join(stage, 'aitools'), 0o755);
+    if (platform === 'linux') {
+      fs.chmodSync(path.join(stage, 'aitools'), 0o755);
+      fs.mkdirSync(path.join(stage, 'resources')); // 打包 deb 时会往这里写文件
+    }
   }
   const eb = targets.filter((t) => t !== 'AppImage');
   if (eb.length) {
     const { build, Platform, Arch } = require('electron-builder');
     const P = { win: Platform.WINDOWS, mac: Platform.MAC, linux: Platform.LINUX }[platform];
     const config = { ...pkg.build, publish: null };
-    // 不放入 elevate.exe：只有 electron-updater 会用到，而且便携版没有关闭它的选项（--prepackaged 时还会因为临时目录先被清理而报错）
+    // 不放入 elevate.exe：只有 electron-updater 会用到，而且便携版没有关闭它的选项
     require('app-builder-lib/out/targets/nsis/nsisUtil').CopyElevateHelper.prototype.addToArchive = async () => {};
     if (platform === 'linux') {
       config.deb = { ...config.deb, depends: ['libwebkit2gtk-4.1-0', 'libgtk-3-0 | libgtk-3-0t64', 'libayatana-appindicator3-1'], afterInstall: 'build/linux-after-install.sh' };

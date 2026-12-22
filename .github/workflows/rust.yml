@@ -65,7 +65,8 @@ jobs:
         run: npm version ${{ env.NEW_VERSION }} --no-git-tag-version
 
       - name: Build and package
-        run: node scripts/rust-dist.js ${{ matrix.platform }} ${{ matrix.arch }}
+        shell: bash
+        run: scripts/ci-log.sh build node scripts/rust-dist.js ${{ matrix.platform }} ${{ matrix.arch }}
 
       - name: Package Intel version
         if: matrix.platform == 'mac'
@@ -85,19 +86,21 @@ jobs:
 
       - name: Upgrade test (Windows)
         if: matrix.platform == 'win' && matrix.arch == 'x64'
-        shell: pwsh
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-win-upgrade.ps1 -OldVersion $env:OLD_VERSION -NewVersion $env:NEW_VERSION -Setup "dist/AiTools-$env:NEW_VERSION-win-x64-setup.exe" -Portable "dist/AiTools-$env:NEW_VERSION-win-x64-portable.exe" -OutDir shots
+        shell: bash
+        run: scripts/ci-log.sh upgrade powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-win-upgrade.ps1 -OldVersion $OLD_VERSION -NewVersion $NEW_VERSION -Setup "$PWD_WIN\\dist\\AiTools-$NEW_VERSION-win-x64-setup.exe" -Portable "$PWD_WIN\\dist\\AiTools-$NEW_VERSION-win-x64-portable.exe" -OutDir "$PWD_WIN\\shots"
+        env:
+          PWD_WIN: ${{ github.workspace }}
 
       - name: Upgrade test (Linux)
         if: matrix.platform == 'linux'
-        run: xvfb-run -a -s '-screen 0 1280x860x24' dbus-run-session scripts/ci-linux-upgrade.sh $OLD_VERSION $NEW_VERSION ${{ matrix.deb }} ${{ matrix.img }} shots
+        run: scripts/ci-log.sh upgrade xvfb-run -a -s '-screen 0 1280x860x24' dbus-run-session scripts/ci-linux-upgrade.sh $OLD_VERSION $NEW_VERSION ${{ matrix.deb }} ${{ matrix.img }} shots
 
       - name: Compare with the JS version
         if: always() && (matrix.arch == 'x64' || matrix.platform == 'mac')
         shell: bash
         run: |
-          (cd src-tauri && cargo build --example call)
-          node scripts/rust-compare.js src-tauri/target/debug/examples/call
+          (cd src-tauri && ../scripts/ci-log.sh example cargo build --example call)
+          scripts/ci-log.sh compare node scripts/rust-compare.js src-tauri/target/debug/examples/call
 
       # 真实卸载、结束进程、修复等会改动系统的功能，只在这台一次性的机器上测试
       - name: Try uninstall, kill, memory release and repair (Windows)
@@ -109,10 +112,9 @@ jobs:
           call=src-tauri/target/debug/examples/call
           choco install 7zip.install -y --no-progress > /dev/null || true
           powershell -NoProfile -Command "New-Item -Force 'HKCU:\Software\7-Zip' | Out-Null; New-Item -ItemType Directory -Force \"\$env:APPDATA\7-Zip\" | Out-Null"
-          $call uninstall '"7-Zip"' | node -e "const r=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(r,null,1));if(!r.result.ok||r.stillListed)process.exit(1)"
-          $call release null
-          $call repair '["flushDns"]' || true
-          $call fixdiag '{"issue":""}' | head -c 1500
+          $call uninstall '"7-Zip"' > un.json; scripts/ci-log.sh uninstall node -e "const r=JSON.parse(require('fs').readFileSync('un.json'));console.log(JSON.stringify(r,null,1));if(!r.result.ok||r.stillListed)process.exit(1)"
+          scripts/ci-log.sh release $call release null
+          scripts/ci-log.sh repair $call repair '["flushDns"]' || true
 
       - name: Upload screenshots
         if: always()

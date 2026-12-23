@@ -91,13 +91,20 @@ jobs:
         env:
           V: ${{ inputs.version }}
 
+      # 必须先单独编译一次：Tauri 的编译脚本会把权限清单写到 src-tauri/gen（两个架构共用），内容不变时不再重写。
+      # 直接同时编译两个架构时，一边在写、另一边可能读到空文件而失败
+      - name: Compile test program (macOS)
+        if: matrix.platform == 'mac'
+        working-directory: src-tauri
+        run: ../scripts/ci/log.sh example cargo build --example call
+
       # 两个架构一起编译，下面打包时直接使用（环境变量要和 mac-app.sh 相同）
       - name: Compile both macOS versions
         if: matrix.platform == 'mac'
         working-directory: src-tauri
         env:
           MACOSX_DEPLOYMENT_TARGET: '11.0'
-        run: cargo build --release --bin aitools --features tauri/custom-protocol --target aarch64-apple-darwin --target x86_64-apple-darwin
+        run: ../scripts/ci/log.sh compile cargo build --release --bin aitools --features tauri/custom-protocol --target aarch64-apple-darwin --target x86_64-apple-darwin
 
       - name: Build and package
         shell: bash
@@ -139,9 +146,7 @@ jobs:
 
       - name: Check read-only features (macOS)
         if: "!cancelled() && !inputs.version && matrix.platform == 'mac'"
-        run: |
-          (cd src-tauri && ../scripts/ci/log.sh example cargo build --example call)
-          scripts/ci/log.sh smoke node scripts/ci/smoke.js src-tauri/target/debug/examples/call
+        run: scripts/ci/log.sh smoke node scripts/ci/smoke.js src-tauri/target/debug/examples/call
 
       - name: Upload screenshots
         if: always()

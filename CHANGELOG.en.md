@@ -4,6 +4,12 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.17.0 - 2026-12-23
+
+- New: six more themes. Light: **Warm Paper**, **Sakura** and **Mint**. Dark: **Midnight Blue**, **Dusk Purple** and **Mocha**.
+- New: a settings page, opened from **Settings** in the bottom-left corner. It shows the current version and system, and a preview of every theme that you can click to switch.
+- Improved: **Check for Updates** and **Update source** moved from the bottom-left corner to the settings page, for a cleaner sidebar.
+
 ## 1.16.1 - 2026-12-23
 
 - Fixed: on Windows, the taskbar and desktop shortcut kept showing the old icon after an update. The app now refreshes the icons by itself the first time you open this version.

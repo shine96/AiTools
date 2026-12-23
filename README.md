@@ -229,7 +229,7 @@ If the host asks for a password, click **Open Host** and sign in with an account
 
 ### Change the theme
 
-Pick a theme in the bottom-left corner: follow the system (default), light or dark. A limited Christmas theme is available until December 31, 2026. After that, AiTools goes back to your previous theme by itself.
+Click **Settings** at the bottom left and pick a theme: follow the system (default), light, dark, warm paper, sakura, mint, midnight blue, dusk purple or mocha. A limited Christmas theme is available until December 31, 2026. After that, AiTools goes back to your previous theme by itself.
 
 ### Tray and background running
 
@@ -248,8 +248,8 @@ AiTools checks GitHub for a new version each time it starts. When one is found, 
   - **Quick updates**: on Linux and the installed Windows version, only the program itself (about 4 MB) is downloaded and no installer runs. The package is digitally signed, so it can't be tampered with, even through a mirror. If the new version can't start, the app goes back to the previous one by itself. When a quick update isn't possible, the full package is used instead.
   - On macOS this works when the app is in your **Applications** folder. If it isn't, the button changes to **Go to Download** and opens the download in your browser.
 - Click **Later** to dismiss the window. A small **New version** badge then stays at the top right of the window; click it to open the update window again.
-- To check by hand, click **Check for Updates** at the bottom left.
-- Can't reach GitHub? Use the **Update source** dropdown at the bottom left. **Auto** (the default) tries GitHub first and switches to the mirror `https://gh-proxy.com/` when GitHub can't be reached. **GitHub only** never uses a mirror. **Mirror** always uses gh-proxy.com. **Custom mirror** shows a box for your own mirror address; press **Save** or Enter. The address is put in front of the GitHub link, so any mirror of that kind works. Downloads are still checked against the release's SHA-256.
+- To check by hand, open **Settings** at the bottom left and click **Check for Updates**.
+- Can't reach GitHub? Use the **Update source** dropdown in **Settings**. **Auto** (the default) tries GitHub first and switches to the mirror `https://gh-proxy.com/` when GitHub can't be reached. **GitHub only** never uses a mirror. **Mirror** always uses gh-proxy.com. **Custom mirror** shows a box for your own mirror address; press **Save** or Enter. The address is put in front of the GitHub link, so any mirror of that kind works. Downloads are still checked against the release's SHA-256.
 
 You can find every version's changes in the [changelog](CHANGELOG.en.md).
 
@@ -279,9 +279,9 @@ Use the [**bug report form**](https://github.com/shine96/AiTools/issues/new?temp
 How to submit a useful report:
 
 1. **Search first.** If someone already reported the same problem, add your details or a thumbs-up there instead of opening a new issue.
-2. **Update first.** Click **Check for Updates** at the bottom left and try again. Many problems are already fixed in the latest version.
+2. **Update first.** Click **Check for Updates** in **Settings** and try again. Many problems are already fixed in the latest version.
 3. **Write a clear title**, for example `[Bug] Leftovers are not removed after uninstalling an app on Windows`, not just "It doesn't work".
-4. **Fill in the version and system.** The version is shown at the bottom left of the app, for example `macOS · v1.5.0`. Also give the OS version and chip (Intel, Apple Silicon, x64, ARM64) and how you installed AiTools (installer, portable, dmg, deb or AppImage).
+4. **Fill in the version and system.** The version is shown in **Settings**, for example `v1.5.0`. Also give the OS version and chip (Intel, Apple Silicon, x64, ARM64) and how you installed AiTools (installer, portable, dmg, deb or AppImage).
 5. **Describe the steps** that make the problem happen again, what you expected, and what happened instead. Name the app, AI tool or printer model involved.
 6. **Paste error text** from the dialog or the uninstall log as text, and drag screenshots into the form.
 7. **Remove private information** first: user names, project names, file contents, serial numbers and IP addresses.

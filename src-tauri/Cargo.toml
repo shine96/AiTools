@@ -1,6 +1,6 @@
 [package]
 name = "aitools"
-version = "1.16.1"
+version = "1.17.0"
 description = "清理 AI Agent 工具产生的无用文件，扫描并一键卸载已安装软件（macOS / Windows / Linux）"
 authors = ["shine96"]
 license = "Apache-2.0"

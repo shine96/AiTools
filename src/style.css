@@ -1,6 +1,7 @@
 /* ================= 主题 =================
-   所有颜色都在这里定义，其它地方只使用变量。新增主题：加一组变量，再到 theme.js 和 index.html 里登记 */
-:root {
+   所有颜色都在这里定义，其它地方只使用变量。新增主题：加一组变量，再到 theme.js、index.html 和 src-tauri/src/tray.rs 里登记。
+   .tp 是设置页里的主题预览，直接用各主题自己的颜色 */
+:root, .tp[data-p=light] {
   --bg: #ffffff; --side: #fafafa; --float: #ffffff; --soft: #f4f4f5; --soft2: #ebebed; --line: #ececee; --line2: #d9d9dd;
   --text: #18181b; --dim: #6b6b74; --faint: #a1a1aa;
   --accent: #18181b; --accent-h: #3a3a40; --on-accent: #ffffff; --strong: #18181b;
@@ -8,7 +9,7 @@
   --cached: #a1a1aa; --veil: rgba(255,255,255,.94); --shade: rgba(24,24,27,.28); --shadow: 0 16px 48px rgba(24,24,27,.14);
   color-scheme: light;
 }
-:root[data-theme=dark] {
+:root[data-theme=dark], .tp[data-p=dark] {
   --bg: #111113; --side: #0d0d0f; --float: #18181b; --soft: #1c1c1f; --soft2: #27272b; --line: #232327; --line2: #38383e;
   --text: #ededef; --dim: #94949e; --faint: #63636c;
   --accent: #ededef; --accent-h: #ffffff; --on-accent: #111113; --strong: #ffffff;
@@ -16,7 +17,55 @@
   --cached: #5d5d67; --veil: rgba(17,17,19,.94); --shade: rgba(0,0,0,.55); --shadow: 0 16px 48px rgba(0,0,0,.5);
   color-scheme: dark;
 }
-:root[data-theme=xmas] {
+:root[data-theme=paper], .tp[data-p=paper] { /* 暖白纸张 */
+  --bg: #faf6ee; --side: #f4eee2; --float: #fffcf6; --soft: #f1eadc; --soft2: #e8dfcd; --line: #ebe3d3; --line2: #d5c9b3;
+  --text: #2e2820; --dim: #756a5a; --faint: #a89c89;
+  --accent: #8a5a33; --accent-h: #744a28; --on-accent: #fffaf2; --strong: #7a4e2a;
+  --danger: #bf3b30; --danger-h: #a63027; --danger-soft: #f8e6de; --warn: #8f5c00; --ok: #35784a;
+  --cached: #b5a78f; --veil: rgba(250,246,238,.94); --shade: rgba(46,40,32,.28); --shadow: 0 16px 48px rgba(46,40,32,.14);
+  color-scheme: light;
+}
+:root[data-theme=sakura], .tp[data-p=sakura] { /* 樱花 */
+  --bg: #fffafb; --side: #fdf1f4; --float: #ffffff; --soft: #fbeaef; --soft2: #f7dde5; --line: #f6e3e9; --line2: #e8c6d1;
+  --text: #33212a; --dim: #84626f; --faint: #b898a4;
+  --accent: #b83f6b; --accent-h: #9f3159; --on-accent: #ffffff; --strong: #b03762;
+  --danger: #c23a2c; --danger-h: #a82f22; --danger-soft: #fdeeea; --warn: #955f00; --ok: #2b7d55;
+  --cached: #cfa9b6; --veil: rgba(255,250,251,.94); --shade: rgba(51,33,42,.28); --shadow: 0 16px 48px rgba(51,33,42,.14);
+  color-scheme: light;
+}
+:root[data-theme=mint], .tp[data-p=mint] { /* 薄荷 */
+  --bg: #f8fcfa; --side: #eef7f3; --float: #ffffff; --soft: #e6f3ed; --soft2: #d7eae2; --line: #deede6; --line2: #bcd8cc;
+  --text: #17302a; --dim: #55746a; --faint: #8faba1;
+  --accent: #16745a; --accent-h: #0f5f49; --on-accent: #ffffff; --strong: #126a51;
+  --danger: #c93636; --danger-h: #b02c2c; --danger-soft: #fbefee; --warn: #8c5c00; --ok: #1a7f50;
+  --cached: #9dbfb2; --veil: rgba(248,252,250,.94); --shade: rgba(23,48,42,.28); --shadow: 0 16px 48px rgba(23,48,42,.14);
+  color-scheme: light;
+}
+:root[data-theme=midnight], .tp[data-p=midnight] { /* 午夜蓝 */
+  --bg: #0e1526; --side: #0a101e; --float: #141d33; --soft: #17213a; --soft2: #202c4a; --line: #1b2640; --line2: #33436a;
+  --text: #e4eaf7; --dim: #8e9cbd; --faint: #5f6d90;
+  --accent: #7ea6ff; --accent-h: #9bbaff; --on-accent: #0e1526; --strong: #a9c4ff;
+  --danger: #e5605e; --danger-h: #ee7573; --danger-soft: #2b1a2a; --warn: #dda44c; --ok: #4cb98a;
+  --cached: #52628a; --veil: rgba(14,21,38,.94); --shade: rgba(10,16,30,.6); --shadow: 0 16px 48px rgba(0,0,0,.5);
+  color-scheme: dark;
+}
+:root[data-theme=dusk], .tp[data-p=dusk] { /* 暮光紫 */
+  --bg: #181322; --side: #130f1c; --float: #201a2d; --soft: #231c32; --soft2: #302744; --line: #292139; --line2: #473b61;
+  --text: #ece6f6; --dim: #a296b8; --faint: #70658a;
+  --accent: #b89af0; --accent-h: #cab3f6; --on-accent: #181322; --strong: #cdb8f7;
+  --danger: #e5605e; --danger-h: #ee7573; --danger-soft: #301a28; --warn: #dda44c; --ok: #58bb8b;
+  --cached: #675a82; --veil: rgba(24,19,34,.94); --shade: rgba(19,15,28,.6); --shadow: 0 16px 48px rgba(0,0,0,.5);
+  color-scheme: dark;
+}
+:root[data-theme=mocha], .tp[data-p=mocha] { /* 摩卡 */
+  --bg: #1c1714; --side: #161210; --float: #251e1a; --soft: #29211c; --soft2: #362c25; --line: #2e2520; --line2: #4f4138;
+  --text: #f0e6dc; --dim: #ab9b8d; --faint: #786a5e;
+  --accent: #dda873; --accent-h: #e9bb8c; --on-accent: #1c1714; --strong: #eabf94;
+  --danger: #e2614f; --danger-h: #ec7766; --danger-soft: #341c18; --warn: #e0b04a; --ok: #7dbb7a;
+  --cached: #75665a; --veil: rgba(28,23,20,.94); --shade: rgba(22,18,16,.6); --shadow: 0 16px 48px rgba(0,0,0,.5);
+  color-scheme: dark;
+}
+:root[data-theme=xmas], .tp[data-p=xmas] {
   --bg: #10201a; --side: #0c1a15; --float: #15291f; --soft: #182e25; --soft2: #20392e; --line: #1d342a; --line2: #34523f;
   --text: #f2eee3; --dim: #9db0a4; --faint: #67806f;
   --accent: #f2eee3; --accent-h: #ffffff; --on-accent: #10201a; --strong: #e8c27a;
@@ -69,22 +118,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .nav:hover { color: var(--text); }
 .nav.active { background: var(--soft2); color: var(--text); font-weight: 500; }
 .side-art { display: none; }
-.side-foot { margin-top: auto; color: var(--dim); font-size: 11.5px; padding: 0 10px; display: flex; flex-direction: column; gap: 9px; }
-.side-foot-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 20px; white-space: nowrap; }
-.themes { display: flex; gap: 6px; }
-.themes button { position: relative; width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 1px solid var(--line2); background: #fff; }
-.themes button[data-t=auto] { background: linear-gradient(90deg, #fff 50%, #1b1b1e 50%); }
-.themes button[data-t=dark] { background: #1b1b1e; }
-.themes button[data-t=xmas] { background: radial-gradient(circle at 50% 50%, #e0564c 0 2.2px, #1f4a37 2.8px); }
-.themes button[aria-checked=true] { box-shadow: 0 0 0 1.5px var(--side), 0 0 0 3px var(--text); }
-.select.src-sel { border: 0; background-color: transparent; padding: 0 14px 0 0; background-position: right 0 center; font-size: 11.5px; max-width: 110px; color: var(--dim); direction: rtl; }
-.select.src-sel:hover { color: var(--text); }
-.src-custom { display: flex; flex-direction: column; gap: 4px; }
-.src-custom-row { display: flex; gap: 6px; }
-.src-custom .search { flex: 1; min-width: 0; padding: 4px 7px; font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; }
-.src-custom .btn { padding: 3px 8px; font-size: 11px; }
-.src-msg { font-size: 11px; line-height: 1.4; color: var(--dim); white-space: normal; }
-.src-msg.err { color: var(--danger); }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; }
 
 /* ================= 页面框架 ================= */
 main { flex: 1; min-width: 0; position: relative; z-index: 1; }
@@ -112,8 +146,6 @@ h1 { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; letter-spac
 .link { display: inline-flex; align-items: center; background: none; border: 0; color: var(--dim); padding: 0; }
 .link:hover { color: var(--text); }
 .link .i { width: 14px; height: 14px; pointer-events: none; }
-.upd-link { font-size: 11.5px; }
-.upd-link:disabled { opacity: .6; cursor: default; }
 
 .field { color: var(--dim); white-space: nowrap; font-size: 12.5px; }
 .field input { width: 48px; margin: 0 4px; padding: 4px 6px; text-align: center; -moz-appearance: textfield; appearance: textfield; }
@@ -389,6 +421,42 @@ label.sh-row input { margin-top: 2px; }
 .bsod-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
 .bsod-drv { margin-top: 5px; font-size: 12.5px; color: var(--warn); }
 .bsod-adv ul { margin: 6px 0 0; padding-left: 18px; color: var(--dim); font-size: 12.5px; line-height: 1.7; }
+
+/* ================= 设置 ================= */
+.set { padding-bottom: 40px; }
+.set h2 { margin: 28px 0 12px; font-size: 13px; font-weight: 600; }
+.set h2:first-child { margin-top: 4px; }
+.set h2 small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--dim); }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 16px 14px; max-width: 760px; }
+.theme { padding: 0; border: 0; background: none; text-align: left; color: var(--dim); font-size: 12.5px; }
+.theme:hover, .theme[aria-checked=true] { color: var(--text); }
+.theme:focus-visible { outline: none; }
+.theme:focus-visible .tps { outline: 2px solid var(--faint); outline-offset: 4px; }
+.theme > span:last-child { display: block; margin-top: 8px; padding-left: 2px; }
+.theme[aria-checked=true] > span:last-child { font-weight: 500; }
+.tps { position: relative; display: block; height: 76px; border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px var(--line2); }
+.theme:hover .tps { box-shadow: 0 0 0 1px var(--faint); }
+.theme[aria-checked=true] .tps { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+/* 小窗口：左边侧栏，右边标题、文字和按钮 */
+.tp { position: absolute; inset: 0; display: block; background: linear-gradient(90deg, var(--side) 30%, var(--line) 30% calc(30% + 1px), var(--bg) 0); }
+.tp i { position: absolute; border-radius: 2px; height: 4px; }
+.tp i:nth-child(1) { left: 7%; width: 16%; top: 14px; height: 8px; background: var(--soft2); }
+.tp i:nth-child(2) { left: 40%; width: 26%; top: 15px; background: var(--text); }
+.tp i:nth-child(3) { left: 40%; width: 46%; top: 27px; background: var(--faint); }
+.tp i:nth-child(4) { left: 40%; width: 25%; top: 50px; height: 11px; border-radius: 3px; background: var(--accent); }
+.tp i:nth-child(5) { left: 71%; width: 11px; top: 50px; height: 11px; border-radius: 50%; background: var(--ball, var(--soft2)); }
+.tp[data-p=xmas] { --ball: #e0564c; }
+.tp.half { clip-path: inset(0 0 0 50%); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; max-width: 760px; min-height: 56px; padding: 10px 0; border-top: 1px solid var(--line); }
+.set-row:last-child { border-bottom: 1px solid var(--line); }
+.set-row p { margin: 1px 0 0; color: var(--dim); font-size: 12px; }
+.set-row .ver-no { user-select: text; -webkit-user-select: text; }
+.src-row { flex-wrap: wrap; row-gap: 8px; }
+.src-custom { flex-basis: 100%; }
+.src-custom-row { display: flex; gap: 8px; }
+.src-custom .search { flex: 1; min-width: 0; font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.src-msg { margin-top: 6px; font-size: 12px; color: var(--dim); }
+.src-msg.err { color: var(--danger); }
 
 /* ================= 圣诞限定主题 ================= */
 :root[data-theme=xmas] .logo { --ball: #e0564c; }

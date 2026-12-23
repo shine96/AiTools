@@ -83,7 +83,8 @@ new MutationObserver(syncOverlay).observe(document.body, { subtree: true, attrib
 api.env().then((e) => {
   ENV = e;
   const isWin = e.platform === 'win32';
-  $('#envInfo').textContent = `${isWin ? 'Windows' : e.platform === 'darwin' ? 'macOS' : 'Linux'} · v${e.version}`;
+  $('#verNo').textContent = `v${e.version}`;
+  $('#envInfo').textContent = `AiTools ${isWin ? 'Windows' : e.platform === 'darwin' ? 'macOS' : 'Linux'} 版`;
   const tn = e.platform === 'darwin' ? '废纸篓' : '回收站';
   $('#trashName').textContent = tn; $$('.trashName2').forEach((x) => (x.textContent = tn));
   $('#appSearch').placeholder = isWin ? '搜索名称 / 发行商' : e.platform === 'linux' ? '搜索名称 / 软件包' : '搜索名称 / Bundle ID';
@@ -1473,7 +1474,7 @@ async function showUpdateDialog() {
     ? `点击「立即更新」将自动下载 <code>${esc(info.assetName)}</code>（${fmt(info.assetSize)}），下载完成后自动安装并重新打开，安装过程会显示进度。`
     : `暂时无法自动安装：${esc(info.blocker || '未知原因')}。点击「前往下载」在浏览器中下载新版本。`;
   $('#mTitle').textContent = `发现新版本 v${info.latest}`;
-  const mirrorNote = !info.mirror ? '' : `<p class="upd-tip" style="margin-top:0">${info.source === 'auto' ? '连不上 GitHub，已改用镜像站' : '正在使用镜像站'} <b>${esc(info.mirror)}</b> 检查和下载更新（可在左下角「更新源」中更改）。</p>`;
+  const mirrorNote = !info.mirror ? '' : `<p class="upd-tip" style="margin-top:0">${info.source === 'auto' ? '连不上 GitHub，已改用镜像站' : '正在使用镜像站'} <b>${esc(info.mirror)}</b> 检查和下载更新（可在「设置」的「更新源」中更改）。</p>`;
   $('#mBody').innerHTML = `${mirrorNote}<div class="upd-head"><span>当前 <b>v${esc(info.current)}</b></span><span class="arrow">→</span><span>最新 <b>v${esc(info.latest)}</b></span>${date ? `<span>发布于 ${esc(date)}</span>` : ''}</div>
     <div style="font-weight:600;margin-bottom:6px">更新日志</div>
     <div class="notes">${mdToHtml(info.notes || '')}</div>
@@ -1543,7 +1544,7 @@ async function showUpdateResult() {
   if (r.ok) { toast(r.hot ? `已快速更新到 v${r.version}` : `已更新到 v${r.version}`, 4000); return; }
   if (!$('#modal').hidden) { toast('更新没有完成：' + r.error, 6000); return; }
   $('#mTitle').textContent = `更新到 v${r.to} 没有完成`;
-  $('#mBody').innerHTML = `<p>${esc(r.error)}</p><p style="color:var(--dim)">当前是 v${esc(r.current || r.from)}。可以稍后再点左下角「检查更新」重试，或在浏览器中下载新版本手动安装。</p>`;
+  $('#mBody').innerHTML = `<p>${esc(r.error)}</p><p style="color:var(--dim)">当前是 v${esc(r.current || r.from)}。可以稍后在「设置」里点「检查更新」重试，或在浏览器中下载新版本手动安装。</p>`;
   $('#mExtra').innerHTML = '';
   const ok = $('#mOk'), cancel = $('#mCancel');
   ok.hidden = false; ok.disabled = false; ok.className = 'btn primary'; ok.textContent = '前往下载';
@@ -1598,7 +1599,7 @@ $('#mBody').addEventListener('click', (e) => {
 });
 $('#btnUpdate').onclick = () => checkUpdate(true);
 
-// ================= 更新源（左下角下拉框） =================
+// ================= 更新源（设置页下拉框） =================
 // 自动 / 仅 GitHub / 镜像站（gh-proxy.com）/ 自定义镜像站（在下方输入地址）
 const SRC_LABEL = { auto: '自动', github: '仅 GitHub', mirror: '镜像站', custom: '自定义镜像站' };
 let srcSaved = null; // 最近一次保存的设置

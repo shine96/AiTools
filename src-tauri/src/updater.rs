@@ -171,15 +171,15 @@ pub fn check() -> Value {
             Ok(r) => res = Some(r),
             Err(e) => direct_err = e,
         }
-        if res.is_none() && src.source == "github" { return json!({ "error": format!("连不上 GitHub（{direct_err}）。可以在左下角把更新源改为「自动」或「镜像站」") }); }
+        if res.is_none() && src.source == "github" { return json!({ "error": format!("连不上 GitHub（{direct_err}）。可以在「设置」里把更新源改为「自动」或「镜像站」") }); }
     }
     if res.is_none() {
         match get(&src.wrap(&api), 15000, true) {
             Ok(r) => { via = true; res = Some(r); }
-            Err(e) => return json!({ "error": format!("{}：{e}。可以在左下角更换更新源", if src.always_mirror() { format!("镜像站 {} 连接失败", src.host()) } else { format!("连不上 GitHub（{direct_err}），镜像站 {} 也连接失败", src.host()) }) }),
+            Err(e) => return json!({ "error": format!("{}：{e}。可以在「设置」里更换更新源", if src.always_mirror() { format!("镜像站 {} 连接失败", src.host()) } else { format!("连不上 GitHub（{direct_err}），镜像站 {} 也连接失败", src.host()) }) }),
         }
         let c = res.as_ref().unwrap().0;
-        if !(200..300).contains(&c) { return json!({ "error": format!("镜像站 {} 返回 HTTP {c}，请在左下角更换更新源或镜像地址", src.host()) }); }
+        if !(200..300).contains(&c) { return json!({ "error": format!("镜像站 {} 返回 HTTP {c}，请在「设置」里更换更新源或镜像地址", src.host()) }); }
         if src.source == "auto" { PREFER_MIRROR.store(true, SeqCst); }
     }
     let (code, body) = res.unwrap();
@@ -257,7 +257,7 @@ pub fn download(on: Progress) -> Value {
         }
     }
     let _ = std::fs::remove_file(&part);
-    json!({ "error": format!("{last}{}", if src.source == "github" { "。可以在左下角把更新源改为「自动」或「镜像站」" } else { "" }) })
+    json!({ "error": format!("{last}{}", if src.source == "github" { "。可以在「设置」里把更新源改为「自动」或「镜像站」" } else { "" }) })
 }
 fn download_once(url: &str, part: &Path, asset: &Asset, on: Progress) -> Result<String, String> {
     let resp = client(20_000)?.get(url).send().map_err(|e| if e.is_timeout() { "连接超时".into() } else { err_chain(&e) })?;

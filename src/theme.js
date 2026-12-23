@@ -1,9 +1,9 @@
 // 主题：在页面显示之前执行，避免先闪一下别的颜色。选择保存在 app-settings.json（由后端写入 window.__aitoolsTheme）
 (() => {
   const XMAS_END = new Date(2027, 0, 1).getTime(); // 圣诞主题限定到 2026 年 12 月 31 日
-  const NAMES = { auto: '自动', light: '浅色', dark: '深色', xmas: '圣诞' };
+  const PLAIN = ['auto', 'light', 'dark', 'paper', 'sakura', 'mint', 'midnight', 'dusk', 'mocha']; // 长期可用的主题
   const saved = window.__aitoolsTheme || {};
-  const plain = (t) => (t !== 'xmas' && t in NAMES ? t : 'auto');
+  const plain = (t) => (PLAIN.includes(t) ? t : 'auto');
   // base 是圣诞主题结束后要恢复的主题
   let base = plain(saved.base ?? saved.theme), theme = saved.theme === 'xmas' ? 'xmas' : plain(saved.theme);
   const sysDark = matchMedia('(prefers-color-scheme: dark)');
@@ -17,7 +17,6 @@
       b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1;
       if (b.dataset.t === 'xmas') b.hidden = !xmasOn();
     }
-    const n = document.getElementById('themeName'); if (n) n.textContent = NAMES[theme];
   }
   function set(t) {
     if (t === 'xmas' && !xmasOn()) return;

@@ -21,10 +21,24 @@ fn save(k: &str, v: impl Into<Value>) {
     let _ = std::fs::write(file(), j.to_string());
 }
 
+/// 主题名、是否深色、窗口底色（与 src/style.css 里的 --bg 相同）；auto 跟随系统，不在表里
+const THEMES: &[(&str, bool, u32)] = &[
+    ("light", false, 0xffffff),
+    ("dark", true, 0x111113),
+    ("paper", false, 0xfaf6ee),
+    ("sakura", false, 0xfffafb),
+    ("mint", false, 0xf8fcfa),
+    ("midnight", true, 0x0e1526),
+    ("dusk", true, 0x181322),
+    ("mocha", true, 0x1c1714),
+    ("xmas", true, 0x10201a),
+];
+
 /// 界面主题：{ theme, base }，base 是圣诞主题结束后要恢复的主题
 pub fn theme() -> Value { let j = load(); json!({ "theme": j["theme"], "base": j["themeBase"] }) }
 pub fn set_theme(app: &AppHandle, theme: &str, base: &str) {
-    if !["auto", "light", "dark", "xmas"].contains(&theme) || !["auto", "light", "dark"].contains(&base) { return; }
+    let known = |t: &str| t == "auto" || THEMES.iter().any(|x| x.0 == t);
+    if !known(theme) || !known(base) || base == "xmas" { return; }
     save("theme", theme);
     save("themeBase", base);
     apply_theme(app);
@@ -34,9 +48,12 @@ pub fn apply_theme(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
     let j = load();
     let name = j["theme"].as_str().unwrap_or("auto");
-    let _ = w.set_theme(match name { "light" => Some(Theme::Light), "dark" | "xmas" => Some(Theme::Dark), _ => None });
-    let dark = match name { "light" => false, "dark" | "xmas" => true, _ => w.theme().map(|t| t == Theme::Dark).unwrap_or(true) };
-    let _ = w.set_background_color(Some(if name == "xmas" { Color(0x10, 0x20, 0x1a, 0xff) } else if dark { Color(0x11, 0x11, 0x13, 0xff) } else { Color(0xff, 0xff, 0xff, 0xff) }));
+    let find = |n: &str| THEMES.iter().find(|x| x.0 == n);
+    let own = find(name);
+    let _ = w.set_theme(own.map(|x| if x.1 { Theme::Dark } else { Theme::Light }));
+    let sys = || if w.theme().map(|t| t == Theme::Dark).unwrap_or(true) { "dark" } else { "light" };
+    let c = own.or_else(|| find(sys())).map_or(0x111113, |x| x.2);
+    let _ = w.set_background_color(Some(Color((c >> 16) as u8, (c >> 8) as u8, c as u8, 0xff)));
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {

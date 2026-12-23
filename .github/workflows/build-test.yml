@@ -46,7 +46,8 @@ jobs:
           - { name: 'Windows x64',          os: windows-latest,   platform: win,   arch: x64,   target: x86_64-pc-windows-msvc }
           - { name: 'Windows x86 (32-bit)', os: windows-latest,   platform: win,   arch: ia32,  target: i686-pc-windows-msvc }
           - { name: 'Windows ARM64',        os: windows-latest,   platform: win,   arch: arm64, target: aarch64-pc-windows-msvc }
-          - { name: 'macOS',                os: macos-latest,     platform: mac,   arch: arm64, target: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+          # 用 Intel 机器：Apple 芯片的机器经常排不到，等 15 分钟就会被取消。两个架构都在这里编译；cache 用来和以前 Apple 芯片机器的缓存分开
+          - { name: 'macOS',                os: macos-26-intel,   platform: mac,   arch: arm64, cache: '-intel', target: 'aarch64-apple-darwin,x86_64-apple-darwin' }
           # 在 Ubuntu 22.04 上编译，生成的程序可以在 22.04 及更新的系统上运行
           - { name: 'Linux x64',            os: ubuntu-22.04,     platform: linux, arch: x64,   target: x86_64-unknown-linux-gnu,  deb: amd64, img: x86_64 }
           - { name: 'Linux ARM64',          os: ubuntu-22.04-arm, platform: linux, arch: arm64, target: aarch64-unknown-linux-gnu, deb: arm64, img: arm64 }
@@ -73,8 +74,8 @@ jobs:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: build2-${{ matrix.platform }}-${{ matrix.arch }}-${{ steps.key.outputs.deps }}
-          restore-keys: build2-${{ matrix.platform }}-${{ matrix.arch }}-
+          key: build2-${{ matrix.platform }}-${{ matrix.arch }}${{ matrix.cache }}-${{ steps.key.outputs.deps }}
+          restore-keys: build2-${{ matrix.platform }}-${{ matrix.arch }}${{ matrix.cache }}-
 
       - name: Install Linux libraries
         if: matrix.platform == 'linux'

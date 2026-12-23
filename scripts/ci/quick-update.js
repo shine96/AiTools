@@ -18,10 +18,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, sec) => { for (let i = 0; i < sec * 5; i++) { if (await f()) return true; await sleep(200); } return false; };
 const json = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } };
 
+// AITOOLS_E2E_BIN：把编译好的程序放在这个目录，连续测试两次时（Linux 的 AppImage）不用重新编译
 function build(version) {
+  const keep = process.env.AITOOLS_E2E_BIN && path.join(process.env.AITOOLS_E2E_BIN, `${version}${win ? '.exe' : ''}`);
+  if (keep && fs.existsSync(keep)) return keep;
   const env = { ...process.env, AITOOLS_BUILD_VERSION: version };
   execFileSync('cargo', ['build', '--bin', 'aitools', '--features', 'tauri/custom-protocol'], { cwd: path.join(ROOT, 'src-tauri'), env, stdio: 'inherit' });
-  const out = path.join(work, `${version}${win ? '.exe' : ''}`);
+  const out = keep || path.join(work, `${version}${win ? '.exe' : ''}`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'src-tauri/target/debug', win ? 'aitools.exe' : 'aitools'), out);
   return out;
 }
@@ -60,12 +64,14 @@ const state = () => json(path.join(data, 'quick/state.json'));
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   env.AITOOLS_FAKE_API = `http://127.0.0.1:${server.address().port}/latest`;
-  const v1 = build('1.90.1'), v0 = build('1.90.0'); // 最后编译的是 1.90.0，下面打 AppImage 时用它
+  const v1 = build('1.90.1'), v0 = build('1.90.0');
   const app = path.join(work, 'app'); fs.mkdirSync(app);
   let exe = path.join(app, win ? 'AiTools.exe' : 'aitools');
   if (image) {
-    execFileSync('npx', ['--yes', '@tauri-apps/cli@2', 'build', '--debug', '--bundles', 'appimage'], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, AITOOLS_BUILD_VERSION: '1.90.0', NO_STRIP: 'true', APPIMAGE_EXTRACT_AND_RUN: '1' } });
     const d = path.join(ROOT, 'src-tauri/target/debug/bundle/appimage');
+    fs.rmSync(d, { recursive: true, force: true });
+    fs.copyFileSync(v0, path.join(ROOT, 'src-tauri/target/debug/aitools')); // 用 1.90.0 打包
+    execFileSync('npx', ['--yes', '@tauri-apps/cli@2', 'bundle', '--debug', '--bundles', 'appimage'], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, AITOOLS_BUILD_VERSION: '1.90.0', NO_STRIP: 'true', APPIMAGE_EXTRACT_AND_RUN: '1' } });
     exe = path.join(app, 'AiTools.AppImage');
     fs.copyFileSync(path.join(d, fs.readdirSync(d).find((n) => n.endsWith('.AppImage'))), exe);
     fs.chmodSync(exe, 0o755);

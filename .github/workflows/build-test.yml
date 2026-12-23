@@ -31,6 +31,8 @@ concurrency:
 env:
   CSC_IDENTITY_AUTO_DISCOVERY: 'false'
   OLD_VERSION: '1.13.1'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0' # 测试用的开发版不需要调试信息，编译和缓存都更快
 
 jobs:
   build:
@@ -60,12 +62,19 @@ jobs:
         shell: bash
         run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable && rustup target add $(echo "${{ matrix.target }}" | tr ',' ' ')
 
+      # 缓存编译好的依赖。Cargo.lock 里有应用自己的版本号，去掉后再计算，否则每次升版本都要重新编译全部依赖
+      - name: Cache key
+        id: key
+        shell: bash
+        run: echo "deps=$({ rustc -V; tr -d '\r' < src-tauri/Cargo.lock | sed '/^name = "aitools"$/{n;d;}'; tr -d '\r' < src-tauri/Cargo.toml | sed -n '/^\[profile/,$p'; } | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: cargo-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: build2-${{ matrix.platform }}-${{ matrix.arch }}-${{ steps.key.outputs.deps }}
+          restore-keys: build2-${{ matrix.platform }}-${{ matrix.arch }}-
 
       - name: Install Linux libraries
         if: matrix.platform == 'linux'
@@ -81,6 +90,14 @@ jobs:
           echo "NEW_VERSION=$(node -p 'require("./package.json").version')" >> "$GITHUB_ENV"
         env:
           V: ${{ inputs.version }}
+
+      # 两个架构一起编译，下面打包时直接使用（环境变量要和 mac-app.sh 相同）
+      - name: Compile both macOS versions
+        if: matrix.platform == 'mac'
+        working-directory: src-tauri
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: cargo build --release --bin aitools --features tauri/custom-protocol --target aarch64-apple-darwin --target x86_64-apple-darwin
 
       - name: Build and package
         shell: bash
@@ -120,17 +137,72 @@ jobs:
         if: matrix.platform == 'linux'
         run: scripts/ci/log.sh packages scripts/ci/linux-packages.sh $NEW_VERSION ${{ matrix.deb }}
 
+      - name: Check read-only features (macOS)
+        if: "!cancelled() && !inputs.version && matrix.platform == 'mac'"
+        run: |
+          (cd src-tauri && ../scripts/ci/log.sh example cargo build --example call)
+          scripts/ci/log.sh smoke node scripts/ci/smoke.js src-tauri/target/debug/examples/call
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shots-${{ matrix.platform }}-${{ matrix.arch }}
+          path: shots
+          if-no-files-found: ignore
+
+  # 用开发版测试，不需要安装包，所以和打包同时进行
+  test:
+    name: Test ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 'Windows x64', os: windows-latest, platform: win,   arch: x64 }
+          - { name: 'Linux x64',   os: ubuntu-22.04,   platform: linux, arch: x64 }
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install Rust
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+
+      # 缓存编译好的依赖。Cargo.lock 里有应用自己的版本号，去掉后再计算，否则每次升版本都要重新编译全部依赖
+      - name: Cache key
+        id: key
+        shell: bash
+        run: echo "deps=$({ rustc -V; tr -d '\r' < src-tauri/Cargo.lock | sed '/^name = "aitools"$/{n;d;}'; tr -d '\r' < src-tauri/Cargo.toml | sed -n '/^\[profile/,$p'; } | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: test2-${{ matrix.platform }}-${{ matrix.arch }}-${{ steps.key.outputs.deps }}
+          restore-keys: test2-${{ matrix.platform }}-${{ matrix.arch }}-
+
+      - name: Install Linux libraries
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xdg-utils file
+
       # 编译两个开发版，用假的更新服务器走一遍；正式的升级测试在上面
       - name: Quick update test
-        if: "!cancelled() && matrix.platform != 'mac' && matrix.arch == 'x64'"
+        if: "!cancelled()"
         shell: bash
         run: |
+          export AITOOLS_E2E_BIN="$RUNNER_TEMP/e2e-bin" # 第二次测试直接用第一次编译好的程序
           run=; [ "$RUNNER_OS" = Linux ] && run="xvfb-run -a dbus-run-session"
           scripts/ci/log.sh quick $run node scripts/ci/quick-update.js
           if [ "$RUNNER_OS" = Linux ]; then scripts/ci/log.sh quick-appimage $run node scripts/ci/quick-update.js AppImage; fi
 
       - name: Check read-only features
-        if: "!cancelled() && !inputs.version && (matrix.arch == 'x64' || matrix.platform == 'mac')"
+        if: "!cancelled() && !inputs.version"
         shell: bash
         run: |
           (cd src-tauri && ../scripts/ci/log.sh example cargo build --example call)
@@ -138,7 +210,7 @@ jobs:
 
       # 真实卸载、结束进程、修复等会改动系统的功能，只在这台一次性的机器上测试
       - name: Try uninstall, kill, memory release and repair (Windows)
-        if: "!cancelled() && !inputs.version && matrix.platform == 'win' && matrix.arch == 'x64'"
+        if: "!cancelled() && !inputs.version && matrix.platform == 'win'"
         shell: bash
         env:
           AITOOLS_ALLOW_CHANGES: '1'
@@ -149,14 +221,6 @@ jobs:
           $call uninstall '"7-Zip"' > un.json; scripts/ci/log.sh uninstall node -e "const r=JSON.parse(require('fs').readFileSync('un.json'));console.log(JSON.stringify(r,null,1));if(!r.result.ok||r.stillListed)process.exit(1)"
           scripts/ci/log.sh release $call release null
           scripts/ci/log.sh repair $call repair '["flushDns"]' || true
-
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: shots-${{ matrix.platform }}-${{ matrix.arch }}
-          path: shots
-          if-no-files-found: ignore
 
   files:
     name: Check release files

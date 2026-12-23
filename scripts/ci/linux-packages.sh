@@ -8,9 +8,22 @@ if [ "$1" != inside ]; then
   list="fedora:latest|rpm|linux-$r.rpm opensuse/tumbleweed:latest|zypper|linux-$r.rpm debian:12|deb|linux-$2.deb"
   [ "$2" = amd64 ] && list="$list archlinux:latest|pacman|linux-x86_64.pacman"
   tmp=$(mktemp -d); n=0
+  # 平时一分多钟就能完成。软件源偶尔会很慢或下载失败，所以只在超时、安装失败时重试一次；其他错误直接算失败
+  one() {
+    local c try
+    for try in 1 2; do
+      c="aitools-pkg-$$-$1-$try"
+      timeout -k 10 "${PKG_TIMEOUT:-600}" docker run --rm --name "$c" -v "$PWD:/w:ro" "$2" bash /w/scripts/ci/linux-packages.sh inside "$3" "$4" > "$tmp/$1" 2>&1
+      echo $? > "$tmp/$1.rc"
+      docker rm -f "$c" > /dev/null 2>&1 # 超时后只结束了 docker 命令，容器还在运行
+      case $(cat "$tmp/$1.rc") in 0) return ;; 124|137) echo "FAIL 超时" >> "$tmp/$1" ;; *) grep -q '^FAIL 安装' "$tmp/$1" || return ;; esac
+      [ $try = 2 ] || { echo "== $2 第一次没有成功，重试。第一次的输出："; tail -15 "$tmp/$1"; }
+    done
+  }
   for x in $list; do
     IFS='|' read -r image kind file <<< "$x"; n=$((n + 1))
-    ( timeout 900 docker run --rm -v "$PWD:/w:ro" "$image" bash /w/scripts/ci/linux-packages.sh inside "$kind" "/w/dist/AiTools-$ver-$file" > "$tmp/$n" 2>&1; echo $? > "$tmp/$n.rc"; echo "$image" > "$tmp/$n.name" ) &
+    echo "$image" > "$tmp/$n.name"
+    one "$n" "$image" "$kind" "/w/dist/AiTools-$ver-$file" &
   done
   wait; bad=0
   for i in $(seq $n); do

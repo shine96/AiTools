@@ -1,5 +1,6 @@
 # 自动编译并发布安装包
-# - 推送 v* 标签（如 v1.0.0）：编译全部版本（Windows、macOS、Linux），并创建 GitHub Release 上传安装包
+# - 推送 v* 标签（如 v1.0.0）：发布全部版本（Windows、macOS、Linux），并创建 GitHub Release 上传安装包。
+#   同一个提交在 main 上已经通过 Build & Test 的话，直接发布那一次的安装包；还在运行就等它结束；没有或没通过则重新编译和测试
 # - 手动运行（Actions 页面 Run workflow）：只编译和测试，安装包在本次运行的 Artifacts 中下载
 name: Build & Release
 
@@ -10,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   # 发版前检查：三个更新日志（中文 CHANGELOG.md、英文 CHANGELOG.en.md、日文 CHANGELOG.ja.md）都要写好本版本的一节，缺一个就不编译
@@ -18,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      run: ${{ steps.reuse.outputs.run }}
     steps:
       # 版本号去掉标签开头的 v；手动运行时留空
       - name: Read version from tag
@@ -38,18 +41,40 @@ jobs:
           done
           exit $missing
 
+      # 只使用 main 上同一个提交、版本号也相同的构建，并且 6 份安装包都还在
+      - name: Look for a finished build of this commit
+        id: reuse
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          if [ "$(node -p 'require("./package.json").version')" != "$ver" ]; then echo "package.json 的版本号不是 ${ver}，重新编译"; exit 0; fi
+          for i in $(seq 120); do
+            read -r id status result <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-test.yml/runs?head_sha=$SHA&branch=main&event=push" --jq '.workflow_runs[0] | select(.) | "\(.id) \(.status) \(.conclusion)"' || true)"
+            if [ -z "$id" ]; then [ "$i" -lt 3 ] || break; elif [ "$status" = completed ]; then break; fi
+            echo "等待 main 上的构建 ${id:-（还没有开始）} $status"; sleep 30
+          done
+          if [ "$status $result" != 'completed success' ]; then echo "main 上没有通过的构建（${id:-无} ${status} ${result}），重新编译"; exit 0; fi
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" --jq '[.artifacts[] | select((.name | startswith("package-")) and (.expired | not))] | length')
+          if [ "$n" != 6 ]; then echo "安装包不齐全（${n}），重新编译"; exit 0; fi
+          echo "使用 main 上的构建 $id"; echo "run=$id" >> "$GITHUB_OUTPUT"
+
   # 编译、打包，并测试能否从已发布的 Electron 版升级上来（见 build-test.yml）
   build:
     name: Build
     needs: changelog
+    if: needs.changelog.outputs.run == ''
     uses: ./.github/workflows/build-test.yml
     with:
       version: ${{ needs.changelog.outputs.version }}
 
   release:
     name: Publish GitHub Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [changelog, build]
+    if: "!cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.changelog.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.changelog.outputs.run != ''))"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -59,6 +84,8 @@ jobs:
           pattern: package-*
           path: artifacts
           merge-multiple: true
+          run-id: ${{ needs.changelog.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
 
       # 快速更新的说明文件，用 Secrets 里的 HOT_UPDATE_KEY 签名（说明见 src-tauri/src/quick.rs）
       - name: Sign quick update

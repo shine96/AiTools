@@ -57,8 +57,10 @@ const bin = path.join(ROOT, 'src-tauri', 'target', TRIPLE, 'release', platform =
     await build({ targets: P.createTarget(eb, Arch[arch]), prepackaged: packed, config, publish: 'never' });
   }
   if (targets.includes('AppImage')) {
-    run('npx', ['--yes', '@tauri-apps/cli@2', 'build', '--bundles', 'appimage', '--target', TRIPLE], { env: { ...process.env, NO_STRIP: 'true', APPIMAGE_EXTRACT_AND_RUN: '1' } });
     const dir = path.join(ROOT, 'src-tauri', 'target', TRIPLE, 'release', 'bundle', 'appimage');
+    fs.rmSync(dir, { recursive: true, force: true }); // 缓存里可能有旧版本的文件
+    // bundle 只打包，直接使用上面编译好的程序（build 会再编译一遍）
+    run('npx', ['--yes', '@tauri-apps/cli@2', 'bundle', '--bundles', 'appimage', '--target', TRIPLE], { env: { ...process.env, NO_STRIP: 'true', APPIMAGE_EXTRACT_AND_RUN: '1' } });
     const f = fs.readdirSync(dir).find((n) => n.endsWith('.AppImage'));
     fs.copyFileSync(path.join(dir, f), path.join(ROOT, 'dist', `AiTools-${pkg.version}-linux-${arch === 'x64' ? 'x86_64' : 'arm64'}.AppImage`));
   }

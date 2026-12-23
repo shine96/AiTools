@@ -4,6 +4,10 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.16.1 - 2026-12-23
+
+- Fixed: on Windows, the taskbar and desktop shortcut kept showing the old icon after an update. The app now refreshes the icons by itself the first time you open this version.
+
 ## 1.16.0 - 2026-12-22
 
 - New: themes. Switch between **System**, **Light** and **Dark** in the bottom-left corner. The default follows your system; until now the app was always dark.

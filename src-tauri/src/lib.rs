@@ -25,6 +25,8 @@ pub mod memory;
 pub mod tray;
 pub mod updater;
 pub mod util;
+#[cfg(windows)]
+pub mod winicon;
 pub mod winps;
 
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
@@ -42,7 +44,9 @@ fn create_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         Some(js) => b.initialization_script(format!("addEventListener('load',()=>setTimeout(async()=>{{const out=(d)=>window.__TAURI_INTERNALS__.invoke('api',{{channel:'dbg',args:d}});try{{{js}}}catch(e){{out('ERR '+(e.stack||e))}}}},500))")),
         None => b,
     };
-    b.build()?;
+    let _w = b.build()?;
+    #[cfg(windows)]
+    if let Ok(h) = _w.hwnd() { winicon::set_taskbar_icon(h.0); }
     tray::apply_theme(app);
     Ok(())
 }
@@ -83,7 +87,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![api::api])
-        .setup(|app| { create_window(app.handle())?; let _ = tray::setup(app.handle()); Ok(()) })
+        .setup(|app| { create_window(app.handle())?; let _ = tray::setup(app.handle());
+            #[cfg(windows)]
+            winicon::refresh_if_changed();
+            Ok(())
+        })
         .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e {
             // 关闭窗口时隐藏到托盘，应用在后台继续运行（托盘菜单里可以关掉）
             if tray::hide_on_close() { api.prevent_close(); let _ = w.hide(); tray::hint_once(w.app_handle()); }

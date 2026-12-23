@@ -54,6 +54,7 @@
     <!-- 圣诞主题的装饰 -->
     <svg class="side-art" viewBox="0 0 160 84" aria-hidden="true"><path d="M26 80v-9M12 71l14-18 14 18zM17 53l9-13 9 13M80 80V69M56 69l24-25 24 25zM63 44l17-19 17 19M70 25l10-12 10 12M134 80v-8M121 72l13-16 13 16zM126 56l8-11 8 11"/><path class="ground" d="M0 80h160"/><circle class="ball" cx="72" cy="61" r="2.4"/><circle class="ball" cx="86" cy="37" r="2.4"/><circle class="gold" cx="80" cy="7.5" r="2.4"/></svg>
     <div class="side-foot">
+      <button id="updPill" class="upd-pill" hidden title="查看更新"><span class="dot"></span><span id="updPillText">有新版本</span></button>
       <button class="nav" data-tab="set"><svg class="i"><use href="#i-set"/></svg> 设置</button>
     </div>
   </aside>
@@ -343,7 +344,6 @@
   </main>
 
   <!-- 有新版本时显示在标题栏右上角的胶囊提示 -->
-  <button id="updPill" class="upd-pill" hidden title="查看更新"><span class="dot"></span><span id="updPillText">有新版本</span></button>
 
   <!-- 弹窗 -->
   <div id="modal" class="modal" hidden>

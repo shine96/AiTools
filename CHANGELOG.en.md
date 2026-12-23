@@ -4,6 +4,11 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.17.1 - 2026-12-23
+
+- Improved: the **AiTools** title and the page titles sit higher, without the extra space at the top. The difference is larger on Windows and Linux.
+- Improved: the **New version** badge moved from the top right to just above **Settings** at the bottom left.
+
 ## 1.17.0 - 2026-12-23
 
 - New: six more themes. Light: **Warm Paper**, **Sakura** and **Mint**. Dark: **Midnight Blue**, **Dusk Purple** and **Mocha**.

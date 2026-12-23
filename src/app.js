@@ -1459,7 +1459,7 @@ async function checkUpdate(manual) {
   $('#updPillText').textContent = `新版本 v${info.latest}`;
   // 窗口隐藏在托盘时（后台检查），用系统通知提示一次
   if (document.hidden && isNew) api.trayNotify(`AiTools 有新版本 v${info.latest}`, '点击打开 AiTools 查看更新内容并更新。');
-  if (document.hidden) { $('#updPill').hidden = false; return; } // 打开窗口后点右上角「新版本」即可更新
+  if (document.hidden) { $('#updPill').hidden = false; return; } // 打开窗口后点左下角「新版本」即可更新
   showUpdateDialog();
 }
 

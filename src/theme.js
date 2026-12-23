@@ -2,6 +2,7 @@
 (() => {
   const XMAS_END = new Date(2027, 0, 1).getTime(); // 圣诞主题限定到 2026 年 12 月 31 日
   const PLAIN = ['auto', 'light', 'dark', 'paper', 'sakura', 'mint', 'midnight', 'dusk', 'mocha']; // 长期可用的主题
+  if (navigator.userAgent.includes('Mac OS')) document.documentElement.dataset.os = 'mac';
   const saved = window.__aitoolsTheme || {};
   const plain = (t) => (PLAIN.includes(t) ? t : 'auto');
   // base 是圣诞主题结束后要恢复的主题

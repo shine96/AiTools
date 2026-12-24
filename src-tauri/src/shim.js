@@ -76,7 +76,7 @@
   // WebView 不支持 -webkit-app-region：顶栏空白处按下鼠标时拖动窗口，双击最大化
   addEventListener('mousedown', (e) => {
     if (e.button !== 0 || document.body.classList.contains('modal-open')) return;
-    if (!(e.target.matches('.drag') || e.target.matches('.top'))) return;
+    if (!(e.target.closest('.drag, .brand') || e.target.matches('.top'))) return;
     e.preventDefault();
     call(e.detail === 2 ? 'win:toggleMaximize' : 'win:drag').catch(() => {});
   });

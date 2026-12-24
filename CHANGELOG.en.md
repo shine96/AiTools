@@ -4,6 +4,11 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.17.2 - 2026-12-24
+
+- Improved: less empty space around the titles at the top, so the menu and page content sit higher.
+- Improved: on macOS, the **AiTools** name is now on the same line as the window buttons in the top-left corner, and you can drag the window by the name.
+
 ## 1.17.1 - 2026-12-23
 
 - Improved: the **AiTools** title and the page titles sit higher, without the extra space at the top. The difference is larger on Windows and Linux.

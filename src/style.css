@@ -74,9 +74,9 @@
   color-scheme: dark;
 }
 
-/* 标题上方的留白：Windows / Linux 有系统标题栏，只留一点；macOS 要避开左上角的红绿灯按钮；圣诞主题要给圣诞老人留出位置 */
-:root { --head: 18px; }
-:root[data-theme=xmas], :root[data-os=mac] { --head: 28px; }
+/* 标题上方的留白；圣诞主题多留一点给圣诞老人 */
+:root { --head: 12px; }
+:root[data-theme=xmas] { --head: 22px; }
 
 /* ================= 基础 ================= */
 * { box-sizing: border-box; }
@@ -114,7 +114,10 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { opacity: .35; cursor
 /* ================= 侧栏 ================= */
 .side { position: relative; z-index: 1; width: 204px; flex: none; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 0 12px 16px; }
 .drag { height: var(--head); flex: none; }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; padding: 4px 10px 20px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; padding: 4px 10px 12px; }
+/* macOS：名称和左上角的红绿灯按钮放在同一行 */
+:root[data-os=mac] .side .drag { display: none; }
+:root[data-os=mac] .brand { height: 28px; padding: 0 0 0 64px; margin-bottom: 10px; }
 .logo { display: inline-flex; }
 .logo .i { width: 17px; height: 17px; }
 nav { display: flex; flex-direction: column; gap: 2px; }
@@ -128,7 +131,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 main { flex: 1; min-width: 0; position: relative; z-index: 1; }
 .tab { display: none; flex-direction: column; height: 100%; }
 .tab.active { display: flex; }
-.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding: var(--head) 32px 20px; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding: var(--head) 32px 16px; }
 h1 { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -.01em; }
 .sub { margin: 3px 0 0; color: var(--dim); font-size: 12.5px; text-wrap: balance; }
 .actions { display: flex; gap: 8px; align-items: center; }
@@ -476,9 +479,9 @@ label.sh-row input { margin-top: 2px; }
 .stage { position: absolute; inset: 0 0 0 204px; overflow: hidden; }
 /* 圣诞老人：从顶部的空白处飞过，不经过文字和按钮 */
 .santa { position: absolute; top: 1px; left: 0; opacity: .9; animation: fly 48s linear 1.5s infinite both; }
-.santa svg { display: block; transform: scale(.6); transform-origin: left top; animation: bob 2.4s ease-in-out infinite alternate; }
+.santa svg { display: block; transform: scale(.46); transform-origin: left top; animation: bob 2.4s ease-in-out infinite alternate; }
 @keyframes fly { from { transform: translateX(-180px); } 30%, to { transform: translateX(100vw); } }
-@keyframes bob { from { transform: scale(.6) translateY(-1px) rotate(-1deg); } to { transform: scale(.6) translateY(1px) rotate(.5deg); } }
+@keyframes bob { from { transform: scale(.46) translateY(-1px) rotate(-1deg); } to { transform: scale(.46) translateY(1px) rotate(.5deg); } }
 /* 积雪慢慢变厚，铲雪车开过后清空。.pack 和 .lane 同步右移：.pack 裁掉铲过的部分，里面的 .hold 反向移动，让雪留在原地。
    只用 transform 和 opacity，动画全部由显卡完成；用 clip-path、fill 或 steps() 会让 CPU 占用明显升高 */
 .pack, .hold, .drift, .lane { position: absolute; left: 0; bottom: 0; width: 100%; }

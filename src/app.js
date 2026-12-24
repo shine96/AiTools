@@ -92,7 +92,7 @@ api.env().then((e) => {
 
 api.onProgress((p) => {
   if (p.scope === 'junk-del') { progressUpdate(p); return; }
-  if (p.scope === 'update') return;
+  if (p.scope === 'update' || p.scope === 'port') return;
   if ($('#busy').hidden) return;
   if (p.scope === 'junk' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: p.total - p.done <= 6 ? 99 : (100 * (p.done + 1)) / p.total, text: `正在扫描 AI 工具目录 ${p.done}/${p.total}`, current: p.current });
   else if (p.scope === 'hw' && p.total) busyProgress({ pct: (100 * p.done) / p.total, next: (100 * Math.min(p.total, p.done + 1)) / p.total, text: `正在读取硬件信息 ${p.done}/${p.total}` });
@@ -1553,6 +1553,67 @@ async function showUpdateResult() {
   ok.onclick = async () => { await api.openUpdateUrl(r.pageUrl); $('#modal').hidden = true; };
   cancel.onclick = () => { $('#modal').hidden = true; };
 }
+
+// ================= 网络增强：端口服务探测 =================
+let netRows = new Map(), netHost = '', netRunning = false, netStopping = false;
+const NET_HINT = $('#netState').textContent;
+function netState(text, err) { $('#netState').textContent = text; $('#netState').classList.toggle('err', !!err); }
+const netAddr = (port) => (netHost.includes(':') ? `[${netHost}]` : netHost) + ':' + port;
+function renderNet() {
+  const rows = [...netRows.values()].sort((a, b) => a.port - b.port);
+  $('#netEmpty').hidden = rows.length > 0; $('#netList').hidden = !rows.length;
+  $('#netList').innerHTML = rows.map((r) => `
+    <div class="net-row" data-port="${r.port}">
+      <b class="net-port">${r.port}</b>
+      <div class="net-svc"><div class="n">${esc(r.service || '未知服务')}${r.pending ? '<span class="badge">正在识别…</span>' : r.sure || r.service === '未知服务' ? '' : '<span class="badge" title="端口开放，但服务没有表明身份，这里按端口号推测">按端口号推测</span>'}</div>
+        ${r.detail ? `<div class="m" title="${esc(r.detail)}">${esc(r.detail)}</div>` : ''}</div>
+      <div class="act">${r.url ? `<button class="btn sm" data-open="${esc(r.url)}">打开</button>` : ''}<button class="btn ghost sm" data-copy>复制地址</button></div>
+    </div>`).join('');
+}
+api.onProgress((p) => {
+  if (p.scope !== 'port' || !netRunning) return;
+  if (p.row) { netRows.set(p.row.port, p.row); renderNet(); return; }
+  $('#netFill').style.width = p.pct + '%';
+  if (!netStopping) netState(`${p.again ? '正在重试没有回应的端口' : '正在探测'} ${p.done} / ${p.total}，已发现 ${netRows.size} 个开放的端口`);
+});
+async function scanPorts() {
+  if (netRunning) { netStopping = true; $('#btnNetScan').disabled = true; netState('正在停止…'); api.netCancel(); return; }
+  const host = $('#netHost').value.trim(), range = $('#netRange').value;
+  if (!host) { toast('请输入 IP 地址'); $('#netHost').focus(); return; }
+  netRunning = true; netStopping = false; netRows = new Map(); netHost = host.replace(/^\w+:\/\//, '').replace(/[/?#].*$/, '').replace(/^([^:]+):\d*$/, '$1').replace(/^\[(.*)\].*$/, '$1');
+  renderNet();
+  $('#netEmpty').lastElementChild.textContent = '正在探测，发现开放的端口后会立即显示在这里';
+  $('#btnNetScan').textContent = '停止'; $('#btnNetScan').classList.remove('primary');
+  $('#netTrack').hidden = false; $('#netFill').style.width = '0';
+  netState('正在探测…');
+  let r;
+  try { r = await api.netScan(host, range === 'custom' ? $('#netPorts').value : range); } catch (e) { r = { error: e.message }; }
+  netRunning = false;
+  $('#btnNetScan').textContent = '开始探测'; $('#btnNetScan').classList.add('primary'); $('#btnNetScan').disabled = false;
+  $('#netTrack').hidden = true;
+  if (r.error) { renderNet(); netState(r.error, true); $('#netEmpty').lastElementChild.textContent = '输入 IP 地址，点击「开始探测」'; return; }
+  netHost = r.host; netRows = new Map(r.open.map((x) => [x.port, x]));
+  renderNet();
+  const n = r.open.length, sec = Math.max(1, Math.round(r.ms / 1000)), who = r.host === r.ip ? r.host : `${r.host}（${r.ip}）`;
+  if (r.many) {
+    netState(`${who} 的端口几乎都能连接，多半是代理软件（TUN 模式）或防火墙在代替设备应答，已停止探测。${n ? '下面只列出识别出来的服务' : ''}`, true);
+    $('#netEmpty').lastElementChild.textContent = '请先关闭代理软件的 TUN 模式或 VPN，再重新探测';
+    return;
+  }
+  netState(`${r.canceled ? '已停止，' : ''}${who} 上发现 ${n} 个开放的端口，用时 ${sec} 秒`);
+  if (!n) $('#netEmpty').lastElementChild.textContent = r.canceled ? '已停止，还没有发现开放的端口'
+    : (r.online ? '设备在线，但这些端口都没有开放。' : '没有发现开放的端口。请确认 IP 正确、设备已开机。') + '服务可能没有启动、只允许本机访问，或者被防火墙拦截' + (range === 'all' ? '' : '；也可以改为探测全部端口');
+}
+$('#btnNetScan').onclick = scanPorts;
+$('#btnNetLocal').onclick = () => { $('#netHost').value = '127.0.0.1'; };
+$('#netRange').onchange = () => { const c = $('#netRange').value === 'custom'; $('#netPortsF').hidden = !c; if (c) $('#netPorts').focus(); };
+['#netHost', '#netPorts'].forEach((s) => $(s).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !netRunning) scanPorts(); }));
+$('#netHost').addEventListener('input', () => { if (!netRunning && $('#netState').classList.contains('err')) netState(NET_HINT); });
+$('#netList').addEventListener('click', async (e) => {
+  const o = e.target.closest('[data-open]'), c = e.target.closest('[data-copy]');
+  if (o) api.netOpen(o.dataset.open);
+  if (c) { const a = netAddr(c.closest('.net-row').dataset.port); if (await api.netCopy(a)) toast(`已复制 ${a}`); }
+});
 
 // 等待驱动安装时的状态
 const fmtWait = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)} 分 ${sec % 60} 秒` : `${sec} 秒`);

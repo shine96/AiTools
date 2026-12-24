@@ -77,6 +77,12 @@ AiTools finds these files, explains what each one is, and lets you choose what t
 - **Downloads a missing driver from DriverSky** (drvsky.com, a Chinese driver site; Windows drivers only). You choose the driver, and before anything runs you see the file name, size, source, SHA-256 and digital signature. After the installer finishes, AiTools adds the printer with the new driver.
 - **Repairs shared printers on Windows.** For printers shared from another computer (`\\host\printer`), AiTools checks the print spooler, the connection to the host (ports 445 and 135, share access, guest access) and the settings behind common errors such as 0x0000011b, 0x00000709 and 0x00000bcb. It then applies the fixes you tick with one administrator prompt, and can connect or reconnect the printer.
 
+### Network tools
+
+- **Find the port a service is running on.** If you forgot which port you set up, enter the device's IP address and AiTools lists every open TCP port. Scan all 65,535 ports, the common ones, or the ports you choose.
+- **See what is running on each port**: web services (with the page title and a button to open them), SSH, MySQL, PostgreSQL, Redis, MongoDB, Remote Desktop, VNC, MQTT, SOCKS5 proxies and more. If a service doesn't identify itself, AiTools guesses from the port number and says so.
+- **Gentle on your devices.** AiTools only connects and identifies. It never tries to sign in, and it sends nothing to printer or industrial control ports.
+
 ### System repair (Windows)
 
 - **Finds why the Microsoft Store won't open or download**: a damaged Store package, recent crashes, disabling policies, disabled services, a local proxy (Clash, V2Ray and similar) the Store can't use, TLS 1.2 turned off, hosts entries that block Microsoft, or Store servers that can't be reached.
@@ -212,6 +218,14 @@ On macOS, allow AiTools to use the **Local Network** the first time you scan (**
 
 If the host asks for a password, click **Open Host** and sign in with an account **on the host**, ticking **Remember my credentials**.
 
+### Find a forgotten port
+
+1. Choose **Network Tools** on the left and enter the device's IP address. To check this computer's own ports, click **Use This Computer**.
+2. Choose a port range. All ports are scanned by default. Click **Start Scan**. Open ports appear as soon as they are found, and you can click **Stop** at any time.
+3. For a web service, click **Open** to view it in your browser. For other services, click **Copy Address**.
+
+A device on your local network usually takes from about ten seconds to a minute. Devices on the internet or behind a firewall can take a few minutes. With a VPN or a proxy app in TUN mode turned on, every port of an internet address can look open, so turn it off first. On macOS, allow AiTools to access the **Local Network** to scan devices on your network. Only scan devices that you own or have permission to scan.
+
 ### Repair Windows problems
 
 1. Choose **System Repair** on the left.
@@ -258,7 +272,7 @@ You can find every version's changes in the [changelog](CHANGELOG.en.md).
 - Everything goes to the Trash or Recycle Bin unless you tick **Delete permanently**.
 - The app only deletes paths from its own latest scan. It refuses your home folder, system folders and other top-level paths.
 - Files you can't rebuild, such as session history, are marked **Caution** and are never ticked for you.
-- The app collects no data. It contacts GitHub (or the update mirror you choose) to check for a new version, DriverSky only when you ask it to find a printer driver (it sends the printer model), Microsoft's servers when System Repair checks whether the Microsoft Store can connect, and Microsoft's symbol server when WinDbg runs a deep blue screen analysis. Printer scans stay on your local network. Nothing about you or your files is sent.
+- The app collects no data. It contacts GitHub (or the update mirror you choose) to check for a new version, DriverSky only when you ask it to find a printer driver (it sends the printer model), Microsoft's servers when System Repair checks whether the Microsoft Store can connect, and Microsoft's symbol server when WinDbg runs a deep blue screen analysis. Printer scans stay on your local network. Port scans connect only to the device you enter. Nothing about you or your files is sent.
 
 ## Feedback
 

@@ -465,6 +465,16 @@ label.sh-row input { margin-top: 2px; }
 .src-msg { margin-top: 6px; font-size: 12px; color: var(--dim); }
 .src-msg.err { color: var(--danger); }
 
+/* ================= 网络增强 ================= */
+.pr-f input.net-host { width: 220px; }
+.net-track { flex: none; margin: 0 32px 12px; }
+.net-row { display: grid; grid-template-columns: 58px 1fr auto; gap: 14px; align-items: center; border-top: 1px solid var(--line); padding: 10px 0; }
+.net-port { font-size: 14px; font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text; }
+.net-svc { min-width: 0; }
+.net-svc .n { display: flex; gap: 8px; align-items: center; }
+.net-svc .m { color: var(--dim); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
+.net-row .act { display: flex; gap: 8px; }
+
 /* ================= 圣诞限定主题 ================= */
 :root[data-theme=xmas] .logo { --ball: #e0564c; }
 .side-art .ball { fill: #e0564c; }

@@ -4,6 +4,11 @@
 
 Every release adds a `## version - date` section at the top of all three changelogs: [CHANGELOG.md](CHANGELOG.md) (Chinese), this file (English) and [CHANGELOG.ja.md](CHANGELOG.ja.md) (Japanese). The release build fails if any of them is missing the section.
 
+## 1.18.0 - 2026-12-24
+
+- New: **Network Tools**. If you forgot which port a service uses, enter the device's IP address to list its open TCP ports and see what is running on each one, such as web services, SSH, MySQL, PostgreSQL, Redis and Remote Desktop.
+- Scan all ports, the common ones, or the ports you choose. Open ports appear as soon as they are found, web services open with one click, and you can stop at any time.
+
 ## 1.17.2 - 2026-12-24
 
 - Improved: less empty space around the titles at the top, so the menu and page content sit higher.

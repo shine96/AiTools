@@ -17,6 +17,7 @@ fn main() {
         "ifaces" => json!(printers::interfaces()),
         "prinst" => json!([printers::installed(), printers::drivers().iter().map(|d| [d.id.clone(), d.name.clone()]).collect::<Vec<_>>()]),
         "prscan" => printers::scan(&arg, &quiet),
+        "ports" => portscan::scan(&arg, &quiet),
         "hw" => hardware::collect(&quiet, &[]),
         "appsize" => { let id = util::str_of(&arg, "id").to_string(); apps::app_sizes(&[id.clone()], &[arg.clone()])[&id].clone() }
         "fixdiag" => sysfix::diagnose(&arg),

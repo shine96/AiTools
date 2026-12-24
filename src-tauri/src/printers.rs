@@ -246,14 +246,14 @@ fn found(id: &str) -> Option<Value> { FOUND.lock().unwrap().iter().find(|p| str_
 pub fn cancel_scan() { STOP.store(true, SeqCst); }
 /// 图形界面程序默认只能打开 256 个文件 / 连接，扫描时不够用
 #[cfg(unix)]
-fn raise_limit() {
+pub fn raise_limit() {
     unsafe {
         let mut l: libc::rlimit = std::mem::zeroed();
         if libc::getrlimit(libc::RLIMIT_NOFILE, &mut l) == 0 && l.rlim_cur < 4096 { l.rlim_cur = 4096.min(l.rlim_max); libc::setrlimit(libc::RLIMIT_NOFILE, &l); }
     }
 }
 #[cfg(not(unix))]
-fn raise_limit() {}
+pub fn raise_limit() {}
 
 /// 先并发探测端口，再识别有打印端口的主机
 pub fn scan(o: &Value, on: Progress) -> Value {

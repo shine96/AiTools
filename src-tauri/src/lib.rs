@@ -13,6 +13,7 @@ pub use apps_win as apps;
 pub use apps_linux as apps;
 pub mod bsod;
 pub mod diskhealth;
+pub mod portscan;
 pub mod printer_share;
 pub mod printers;
 pub mod quick;

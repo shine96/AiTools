@@ -49,6 +49,7 @@
       <button class="nav" data-tab="mem"><svg class="i"><use href="#i-mem"/></svg> 内存清理</button>
       <button class="nav" data-tab="hw"><svg class="i"><use href="#i-chip"/></svg> 硬件信息</button>
       <button class="nav" data-tab="pr"><svg class="i"><use href="#i-printer"/></svg> 打印机</button>
+      <button class="nav" data-tab="net"><svg class="i"><use href="#i-net"/></svg> 网络增强</button>
       <button class="nav" data-tab="fix"><svg class="i"><use href="#i-wrench"/></svg> 系统修复</button>
     </nav>
     <!-- 圣诞主题的装饰 -->
@@ -266,6 +267,34 @@
         </div>
         <div id="shResult" class="list sh-result" hidden></div>
       </div>
+    </section>
+
+    <!-- ============ 网络增强 ============ -->
+    <section id="tab-net" class="tab">
+      <header class="top">
+        <div>
+          <h1>网络增强</h1>
+          <p class="sub">忘记服务配置在哪个端口时，输入设备的 IP，找出开放的端口和上面运行的服务</p>
+        </div>
+      </header>
+      <div class="pr-form">
+        <label class="pr-f">IP 地址<input id="netHost" class="search net-host" placeholder="192.168.1.10" spellcheck="false" autocomplete="off"></label>
+        <label class="pr-f">端口范围<select id="netRange" class="select">
+          <option value="all">全部端口（1–65535）</option>
+          <option value="common">常用端口（更快）</option>
+          <option value="custom">自定义</option>
+        </select></label>
+        <label id="netPortsF" class="pr-f" hidden>端口<input id="netPorts" class="search" placeholder="80,443,8000-9000" spellcheck="false" autocomplete="off"></label>
+        <button id="btnNetScan" class="btn primary">开始探测</button>
+        <button id="btnNetLocal" class="btn ghost" title="探测这台电脑自己的端口">填入本机</button>
+      </div>
+      <div id="netState" class="pr-range">只探测 TCP 端口。请只探测自己的设备，或者得到允许的设备</div>
+      <div id="netTrack" class="bar-track net-track" hidden><div id="netFill" class="bar-fill"></div></div>
+      <div id="netEmpty" class="empty">
+        <div class="big"><svg class="i"><use href="#i-net"/></svg></div>
+        <div>输入 IP 地址，点击「开始探测」</div>
+      </div>
+      <div id="netList" class="list" hidden></div>
     </section>
 
     <!-- ============ 系统修复（Windows） ============ -->

@@ -1,5 +1,5 @@
 //! 界面调用的全部功能（界面通过 shim.js 里的 window.api 调用）
-use crate::{appcategory, apps, bsod, leftovers_win, printer_share, printers, sysfix, diskhealth, hardware, junk, memory, updater, util::*};
+use crate::{appcategory, apps, bsod, leftovers_win, printer_share, printers, sysfix, diskhealth, hardware, junk, memory, portscan, updater, util::*};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -169,6 +169,12 @@ fn dispatch(app: &AppHandle, ch: &str, a: Value) -> R {
         "prs:connect" => printer_share::connect(a.as_str().unwrap_or("")),
         "prs:reconnect" => printer_share::reconnect(a.as_str().unwrap_or("")),
         "prs:openHost" => printer_share::open_host(a.as_str().unwrap_or("")),
+
+        // ---- 网络增强 ----
+        "net:scan" => portscan::scan(&a, &progress(app, "port")),
+        "net:cancel" => { portscan::cancel(); Value::Null }
+        "net:open" => { let u = a.as_str().unwrap_or(""); if portscan::url_allowed(u) { let _ = app.opener().open_url(u, None::<&str>); } Value::Null }
+        "net:copy" => json!(copy(app, a.as_str().unwrap_or("").into())),
 
         // ---- 系统修复 / 蓝屏诊断 ----
         "fix:meta" => sysfix::meta(),
